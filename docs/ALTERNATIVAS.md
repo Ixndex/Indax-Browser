@@ -55,6 +55,9 @@ principal pasó a ser **Tauri** en `app-tauri/`:
 - **Medido en este entorno:** binario release (LTO + strip) de **6,7 MB**,
   frente a ~200 MB de un instalador Electron. Verificado arrancando y
   navegando (example.com desde el omnibox) bajo Xvfb.
+- **Instaladores generados** con `npm run build` en `app-tauri/`: `.deb`
+  de 2,30 MiB (dependencias: `libwebkit2gtk-4.1-0`, `libgtk-3-0`), `.rpm`
+  y pacman de 2,30 MiB, y AppImage de 77 MiB verificada arrancando.
 - Pestañas = webviews hijas de la ventana (`Window::add_child`, feature
   `unstable` de Tauri 2), toolbar HTML reutilizada y NTP compartida
   (sincronizada con `app-tauri/scripts/sync.mjs`).

@@ -170,9 +170,13 @@
     });
   }
 
+  /* Claves por cuenta: cada cuenta tiene sus ajustes, accesos y recientes. */
+  function settingsKey(id) { return "indax.settings." + (id || activeAccountId); }
+  function tilesKey(id) { return "indax.tiles." + (id || activeAccountId); }
+  function recentsKey(id) { return "indax.recents." + (id || activeAccountId); }
+
   function saveSettings() {
-    storeSet("indax.settings", settings);
-    storeSet("indax.engine", settings.engine); // compat: versiones anteriores
+    storeSet(settingsKey(), settings);
   }
 
   function buildAccentSwatches() {
@@ -304,8 +308,7 @@
         useBtn.className = "account-use-btn";
         useBtn.textContent = "Usar";
         useBtn.addEventListener("click", function () {
-          activeAccountId = a.id;
-          saveAccounts(); renderAccounts(); tick();
+          switchToAccount(a.id);
         });
         li.appendChild(useBtn);
       }
@@ -318,11 +321,13 @@
         delBtn.title = "Eliminar cuenta";
         delBtn.setAttribute("aria-label", "Eliminar " + a.name);
         delBtn.addEventListener("click", function () {
+          var wasActive = activeAccountId === a.id;
           accounts = accounts.filter(function (x) { return x.id !== a.id; });
-          if (activeAccountId === a.id) {
-            activeAccountId = accounts[0].id;
+          if (wasActive) {
+            switchToAccount(accounts[0].id);
+          } else {
+            saveAccounts(); renderAccounts();
           }
-          saveAccounts(); renderAccounts(); tick();
         });
         li.appendChild(delBtn);
       }
@@ -343,8 +348,7 @@
       color: selectedColor
     };
     accounts.push(acc);
-    activeAccountId = acc.id;
-    saveAccounts(); renderAccounts(); tick();
+    switchToAccount(acc.id); // cuenta nueva = ajustes/accesos limpios por defecto
     nameInput.value = "";
     emailInput.value = "";
     nameInput.focus();
@@ -410,7 +414,7 @@
     recents = recents.filter(function (r) { return r.toLowerCase() !== clean.toLowerCase(); });
     recents.unshift(clean);
     recents = recents.slice(0, 6);
-    storeSet("indax.recents", recents);
+    storeSet(recentsKey(), recents);
   }
 
   function submitSearch(text) {
@@ -584,7 +588,7 @@
         ev.preventDefault();
         ev.stopPropagation();
         tiles.splice(i, 1);
-        storeSet("indax.tiles", tiles);
+        storeSet(tilesKey(), tiles);
         renderTiles();
       });
       a.appendChild(remove);
@@ -609,7 +613,7 @@
     var url = normalizeUrl(document.getElementById("add-url").value);
     if (!name || !url) return;
     tiles.push({ name: name.slice(0, 24), url: url });
-    storeSet("indax.tiles", tiles);
+    storeSet(tilesKey(), tiles);
     addForm.reset();
     addForm.hidden = true;
     renderTiles();
@@ -798,27 +802,101 @@
       });
   }
 
+  /* ---------------- datos por cuenta ---------------- */
+  function mergeSettings(saved) {
+    return Object.assign({}, DEFAULT_SETTINGS, saved || {});
+  }
+
+  /* Carga ajustes/accesos/recientes de una cuenta y los aplica.
+     Migración: la cuenta guest hereda las claves globales históricas
+     (indax.settings / indax.tiles / indax.recents / indax.engine);
+     las cuentas nuevas parten de los valores por defecto. */
+  function loadAccountData(sid, done) {
+    var finished = false;
+    function finish() {
+      if (!finished) { finished = true; if (done) done(); }
+    }
+    storeGet(settingsKey(sid), null, function (saved) {
+      if (saved && typeof saved === "object") {
+        settings = mergeSettings(saved);
+        afterSettings();
+      } else if (sid === "guest") {
+        storeGet("indax.settings", null, function (legacy) {
+          if (legacy && typeof legacy === "object") {
+            settings = mergeSettings(legacy);
+            afterSettings();
+          } else {
+            storeGet("indax.engine", null, function (oldEngine) {
+              settings = Object.assign({}, DEFAULT_SETTINGS);
+              if (oldEngine && ENGINES[oldEngine]) settings.engine = oldEngine;
+              afterSettings();
+            });
+          }
+        });
+      } else {
+        settings = Object.assign({}, DEFAULT_SETTINGS);
+        afterSettings();
+      }
+
+      function afterSettings() {
+        select.value = settings.engine;
+        engineNote.textContent = ENGINES[settings.engine].label;
+        applySettings();
+        syncSettingsUI();
+        loadWeather(false);
+        loadTiles();
+      }
+
+      function loadTiles() {
+        storeGet(tilesKey(sid), null, function (savedTiles) {
+          if (Array.isArray(savedTiles) && savedTiles.length) {
+            tiles = savedTiles;
+            afterTiles();
+          } else if (sid === "guest") {
+            storeGet("indax.tiles", null, function (legacyTiles) {
+              tiles = (Array.isArray(legacyTiles) && legacyTiles.length)
+                ? legacyTiles
+                : DEFAULT_TILES.slice(); // sin legado: defaults, no los de otra cuenta
+              afterTiles();
+            });
+          } else {
+            tiles = DEFAULT_TILES.slice();
+            afterTiles();
+          }
+        });
+      }
+
+      function afterTiles() {
+        renderTiles();
+        storeGet(recentsKey(sid), null, function (savedRecents) {
+          if (Array.isArray(savedRecents)) {
+            recents = savedRecents.slice(0, 6);
+            finish();
+          } else if (sid === "guest") {
+            storeGet("indax.recents", [], function (legacyRecents) {
+              recents = Array.isArray(legacyRecents) ? legacyRecents.slice(0, 6) : [];
+              finish();
+            });
+          } else {
+            recents = [];
+            finish();
+          }
+        });
+      }
+    });
+  }
+
+  function switchToAccount(id) {
+    activeAccountId = id;
+    saveAccounts();
+    renderAccounts();
+    tick();
+    loadAccountData(id, null);
+  }
+
   /* ---------------- arranque ---------------- */
   buildAccentSwatches();
   buildAvatarSwatches();
-
-  storeGet("indax.settings", null, function (saved) {
-    if (saved && typeof saved === "object") {
-      settings = Object.assign({}, DEFAULT_SETTINGS, saved);
-    }
-    storeGet("indax.engine", null, function (oldEngine) {
-      if (!saved && oldEngine && ENGINES[oldEngine]) settings.engine = oldEngine;
-      select.value = settings.engine;
-      engineNote.textContent = ENGINES[settings.engine].label;
-      applySettings();
-      syncSettingsUI();
-      loadWeather(false); // por si la ciudad guardada difiere de la inicial
-    });
-  });
-
-  storeGet("indax.recents", [], function (saved) {
-    if (Array.isArray(saved)) recents = saved.slice(0, 6);
-  });
 
   storeGet("indax.accounts", null, function (savedAccounts) {
     if (Array.isArray(savedAccounts) && savedAccounts.length) {
@@ -832,12 +910,8 @@
       }
       renderAccounts();
       tick();
+      loadAccountData(activeAccountId, null);
     });
-  });
-
-  storeGet("indax.tiles", null, function (savedTiles) {
-    if (Array.isArray(savedTiles) && savedTiles.length) tiles = savedTiles;
-    renderTiles();
   });
 
   renderCalendar();

@@ -97,7 +97,10 @@ class TestNewTab(unittest.TestCase):
         js = (ROOT / "extensions/indax-newtab/newtab.js").read_text()
         for needle in ("renderCalendar", "loadWeather", "openSidebar",
                        "renderAccounts", "fetchSuggestions", "opensearch",
-                       "indax.settings", "indax.accounts", "#34D399"):
+                       "indax.settings", "indax.accounts", "#34D399",
+                       "loadAccountData", "switchToAccount",
+                       "indax.settings.", "indax.tiles."):
+            # las claves por-cuenta se construyen como "indax.settings." + id
             self.assertIn(needle, js)
 
 

@@ -23,18 +23,25 @@ personalización, verificada con capturas de pantalla.
 
 Pendientes / mejoras futuras
 ----------------------------
-[ ] Cuentas separadas de verdad: ajustes y accesos directos propios
-    por cuenta (hoy las cuentas son perfiles locales: cambian el
-    saludo/avatar; ajustes y tiles son globales)
+[ x ] Cuentas separadas de verdad: ajustes (fondo/blur/acento/ciudad/
+      motor), accesos directos y recientes propios por cuenta
+      (claves indax.settings.<cuenta> etc., con migración de los
+      datos globales antiguos a la cuenta Invitado)
 [ ] Sincronizar cuentas/ajustes entre dispositivos (requiere backend
     de cuentas real; hoy todo es almacenamiento local del navegador)
 [ ] Tauri: atajos de teclado también con el foco en las páginas web
     (plugin de atajos globales) y estado real de atrás/adelante
 [ ] Tauri: sustituir el polling de estado (800 ms) por eventos del
     sistema cuando la build los entregue de forma fiable al JS
-[ ] Empaquetar instaladores Tauri (AppImage/.deb/.msi/.dmg) y
-    probarlos en una distro limpia / sin las dev libs instaladas
-[ ] Paquete .desktop e instalación sencilla para app-webkitgtk
+[ x ] Empaquetar instaladores Tauri (Linux): .deb de 2,30 MiB
+      (deps: libwebkit2gtk-4.1-0 + libgtk-3), .rpm y pacman de
+      2,30 MiB, AppImage de 77 MiB verificada arrancando
+      (`cd app-tauri && npm run build`)
+[ ] Probar el .deb/AppImage en una distro limpia sin las dev libs
+      instaladas (aquí se generaron con ellas; las dependencias
+      declaradas del .deb son correctas)
+[ x ] Paquete .desktop e instalación sencilla para app-webkitgtk
+      (app-webkitgtk/install.sh genera el .desktop en tu menú)
 [ ] Sugerencias de búsqueda del motor elegido (hoy salen de la
     OpenSearch de Wikipedia para cualquier motor; DuckDuckGo las
     bloquea por CORS y Google/Bing exigen clave/API propia)
