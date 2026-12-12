@@ -1,0 +1,17 @@
+# Indax — perfil EQUILIBRADO (por defecto)
+# Rendimiento + batería razonables, sin romper compatibilidad. Ver docs/OPTIMIZACIONES.md
+--enable-gpu-rasterization
+--enable-zero-copy
+--enable-accelerated-video-decode
+--enable-accelerated-video-encode
+--enable-smooth-scrolling
+--enable-features=CanvasOopRasterization,ParallelDownloading,WebUIDarkMode
+--disable-features=Translate,MediaRouter
+--disable-breakpad
+--disable-component-update
+--disable-domain-reliability
+--disable-background-networking
+--disk-cache-size=314572800
+--media-cache-size=52428800
+--no-first-run
+--no-default-browser-check

@@ -1,0 +1,21 @@
+# Indax — perfil RENDIMIENTO MÁXIMO
+# Compromisos: puede gastar más batería/RAM. --process-per-site ahorra memoria
+# pero debilita el aislamiento entre sitios (equipo/recursos compartidos).
+--enable-gpu-rasterization
+--enable-zero-copy
+--enable-accelerated-video-decode
+--enable-accelerated-video-encode
+--enable-smooth-scrolling
+--ignore-gpu-blocklist
+--enable-features=CanvasOopRasterization,ParallelDownloading,WebUIDarkMode,VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks
+--disable-features=Translate,MediaRouter
+--disable-breakpad
+--disable-component-update
+--disable-domain-reliability
+--disable-background-networking
+--aggressive-cache-discard
+--process-per-site
+--disk-cache-size=524288000
+--media-cache-size=104857600
+--no-first-run
+--no-default-browser-check

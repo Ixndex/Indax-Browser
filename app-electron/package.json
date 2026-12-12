@@ -1,0 +1,53 @@
+{
+  "name": "indax-browser",
+  "version": "0.1.0",
+  "description": "Indax — navegador ligero (Electron) verde menta sobre negro puro",
+  "main": "main.js",
+  "author": "Ixndex",
+  "license": "MIT",
+  "scripts": {
+    "sync": "node scripts/sync-assets.js",
+    "start": "node scripts/sync-assets.js && electron .",
+    "pack": "node scripts/sync-assets.js && electron-builder --dir",
+    "dist": "node scripts/sync-assets.js && electron-builder"
+  },
+  "build": {
+    "appId": "dev.indax.browser",
+    "productName": "Indax",
+    "files": [
+      "main.js",
+      "preload.js",
+      "toolbar.html",
+      "toolbar.css",
+      "toolbar.js",
+      "indax.css",
+      "package.json",
+      "newtab-resources/**",
+      "build/icon.png"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network",
+      "icon": "build/icon.png"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.png"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

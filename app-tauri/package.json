@@ -1,0 +1,15 @@
+{
+  "name": "indax-tauri",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Indax — navegador ligero multiplataforma (Tauri, WebView del sistema)",
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "dev": "node scripts/sync.mjs && tauri dev",
+    "build": "node scripts/sync.mjs && tauri build",
+    "build:debug": "node scripts/sync.mjs && tauri build --debug"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

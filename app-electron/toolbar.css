@@ -1,0 +1,160 @@
+/* Indax Electron — barra de pestañas/dirección: negro puro + verde menta.
+   Valores = palette/indax-palette.json (var() con fallback por si falta indax.css). */
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--indax-black, #000000);
+  color: var(--indax-text, #E8FFF3);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mint { color: var(--indax-mint, #34D399); }
+
+/* ---------- fila de pestañas ---------- */
+.tabsbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 7px 10px 0;
+  background: var(--indax-abyss, #020604);
+  border-bottom: 1px solid var(--indax-border, rgba(152, 255, 152, 0.14));
+  min-height: 40px;
+}
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 210px;
+  min-width: 110px;
+  padding: 8px 10px;
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+  color: var(--indax-text-secondary, #9EC9B2);
+  font-size: 12.5px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  white-space: nowrap;
+}
+.tab:hover { background: var(--indax-panel, #050A07); }
+.tab.active {
+  background: var(--indax-black, #000000);
+  color: var(--indax-text, #E8FFF3);
+  border-color: var(--indax-border, rgba(152, 255, 152, 0.14));
+}
+.tab .favicon { width: 15px; height: 15px; border-radius: 3px; flex: none; }
+.tab .favicon-letter { color: var(--indax-mint, #34D399); font-weight: 700; font-size: 11px; }
+.tab .tab-title { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.tab .tab-close {
+  flex: none;
+  width: 17px; height: 17px;
+  border: 0; border-radius: 50%;
+  background: transparent;
+  color: var(--indax-text-muted, #5F7D6B);
+  font-size: 13px; line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.tab .tab-close:hover { color: var(--indax-danger, #FF5C5C); background: var(--indax-hover, #0E2417); }
+.tab .spinner {
+  flex: none; width: 13px; height: 13px; border-radius: 50%;
+  border: 2px solid var(--indax-border, rgba(152, 255, 152, 0.14));
+  border-top-color: var(--indax-mint, #34D399);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px 9px 2px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  font-size: 13px;
+  color: var(--indax-text, #E8FFF3);
+}
+
+/* ---------- fila de dirección ---------- */
+.addressbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--indax-black, #000000);
+  border-bottom: 1px solid var(--indax-border, rgba(152, 255, 152, 0.14));
+}
+
+.icon-btn {
+  flex: none;
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--indax-text-secondary, #9EC9B2);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.icon-btn:hover:not(:disabled) { background: var(--indax-hover, #0E2417); color: var(--indax-mint, #34D399); }
+.icon-btn:disabled { opacity: 0.32; cursor: default; }
+#new-tab { font-size: 21px; margin-bottom: 5px; }
+#nav-reload { font-size: 16px; }
+
+.omnibox {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--indax-raised, #07110B);
+  border: 1px solid var(--indax-border, rgba(152, 255, 152, 0.14));
+  border-radius: 999px;
+  padding: 0 16px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.omnibox:focus-within {
+  border-color: var(--indax-border-strong, rgba(56, 255, 163, 0.38));
+  box-shadow: 0 0 0 3px var(--indax-glow, rgba(56, 255, 163, 0.16));
+}
+.search-icon { color: var(--indax-mint, #34D399); flex: none; }
+.omnibox input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--indax-text, #E8FFF3);
+  font-size: 14.5px;
+  padding: 9px 0;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.omnibox input::placeholder { color: var(--indax-text-muted, #5F7D6B); }
+
+.hint { color: var(--indax-text-muted, #5F7D6B); font-size: 14px; padding: 0 4px; }
+
+:focus-visible { outline: 2px solid var(--indax-mint, #34D399); outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tab .spinner { animation: none; }
+}

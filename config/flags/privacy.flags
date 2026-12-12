@@ -1,0 +1,20 @@
+# Indax — perfil PRIVACIDAD
+# Equilibrado + sin sync, sin pings, WebRTC sin filtrar IP local fuera de VPN/proxy.
+--enable-gpu-rasterization
+--enable-zero-copy
+--enable-accelerated-video-decode
+--enable-accelerated-video-encode
+--enable-smooth-scrolling
+--enable-features=CanvasOopRasterization,ParallelDownloading,WebUIDarkMode
+--disable-features=Translate,MediaRouter
+--disable-breakpad
+--disable-component-update
+--disable-domain-reliability
+--disable-background-networking
+--disable-sync
+--no-pings
+--force-webrtc-ip-handling-policy=disable_non_proxied_udp
+--disk-cache-size=314572800
+--media-cache-size=52428800
+--no-first-run
+--no-default-browser-check

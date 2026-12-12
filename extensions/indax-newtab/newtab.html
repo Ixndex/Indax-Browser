@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Indax — Nueva pestaña</title>
+  <link rel="stylesheet" href="indax.css">
+  <link rel="stylesheet" href="newtab.css">
+</head>
+<body data-bg="carbon">
+  <div class="bgimg" id="bgimg" aria-hidden="true"></div>
+  <div class="bgshade" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-icon" src="icons/icon-48.png" alt="" width="28" height="28">
+      <span class="brand-name">IND<span class="mint">A</span>X</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="personalize-btn" class="chip-btn" type="button" title="Personalizar">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
+        </svg>
+        <span>Personalizar</span>
+      </button>
+      <button id="account-btn" class="chip-btn" type="button" title="Cuentas">
+        <span id="account-avatar" class="avatar">I</span>
+        <span id="account-chip-name">Invitado</span>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="hero">
+      <p id="greeting" class="greeting">Hola</p>
+      <p id="clock" class="clock" aria-live="off">--:--</p>
+      <p id="date" class="date"></p>
+
+      <div class="search-wrap">
+        <form id="search-form" class="search" role="search">
+          <svg class="search-icon" viewBox="0 0 24 24" width="19" height="19" fill="none"
+               stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="search-input" type="search" autocomplete="off" spellcheck="false"
+                 placeholder="Buscar en la web o escribir una URL…  ( / )" aria-label="Buscar en la web">
+          <select id="engine" aria-label="Motor de búsqueda"></select>
+        </form>
+        <div id="suggestions" class="suggestions" hidden></div>
+      </div>
+      <p class="hint">Enter para buscar · <kbd>/</kbd> enfoca el buscador · <kbd>↓</kbd> sugerencias</p>
+
+      <div id="shortcuts" class="shortcuts"></div>
+      <form id="add-form" class="add-form" hidden>
+        <input id="add-name" placeholder="Nombre" required maxlength="24" aria-label="Nombre del acceso">
+        <input id="add-url" placeholder="URL — ej. ejemplo.com" required aria-label="URL del acceso">
+        <button type="submit">Añadir</button>
+        <button type="button" id="add-cancel">Cancelar</button>
+      </form>
+    </section>
+
+    <aside class="rail">
+      <section class="panel" aria-label="Tiempo">
+        <div class="panel-head">
+          <h2>Tiempo</h2>
+          <span id="weather-city" class="panel-sub">—</span>
+        </div>
+        <div class="weather-main">
+          <span id="weather-icon" class="weather-icon" aria-hidden="true"></span>
+          <div>
+            <div class="weather-temp"><span id="weather-temp">--°</span></div>
+            <div id="weather-desc" class="weather-desc">Cargando…</div>
+          </div>
+        </div>
+        <div class="weather-meta">
+          <span id="weather-minmax"></span>
+          <span id="weather-updated" class="weather-updated"></span>
+        </div>
+        <p id="weather-error" class="weather-error" hidden></p>
+      </section>
+
+      <section class="panel" aria-label="Calendario">
+        <div class="panel-head cal-head">
+          <button id="cal-prev" class="icon-btn" type="button" aria-label="Mes anterior">‹</button>
+          <h2 id="cal-title">—</h2>
+          <button id="cal-next" class="icon-btn" type="button" aria-label="Mes siguiente">›</button>
+          <button id="cal-today" class="today-btn" type="button">Hoy</button>
+        </div>
+        <div id="cal-grid" class="cal-grid"></div>
+        <p id="cal-selected" class="cal-selected"></p>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span><span class="dot"></span> Indax Browser</span>
+    <span class="footer-sep">·</span>
+    <span id="engine-note">DuckDuckGo</span>
+    <span class="footer-sep">·</span>
+    <span>Esmeralda profesional sobre negro puro</span>
+  </footer>
+
+  <!-- ============ SIDEBAR DERECHA: cuentas + personalización ============ -->
+  <div id="sidebar-overlay" class="sidebar-overlay" hidden></div>
+  <aside id="sidebar" class="sidebar" aria-label="Cuentas y personalización">
+    <div class="sidebar-head">
+      <h2>Cuentas y personalización</h2>
+      <button id="sidebar-close" class="icon-btn" type="button" aria-label="Cerrar panel">×</button>
+    </div>
+
+    <section id="accounts-section" class="sidebar-section">
+      <h3>Cuentas</h3>
+      <p class="section-desc">Cambia de cuenta o añade una nueva. Tu cuenta activa personaliza el saludo en esta página.</p>
+      <ul id="account-list" class="account-list"></ul>
+      <form id="account-form" class="account-form">
+        <input id="account-name" placeholder="Nombre de la cuenta" required maxlength="30" aria-label="Nombre de la cuenta">
+        <input id="account-email" type="email" placeholder="Correo (opcional)" maxlength="60" aria-label="Correo electrónico">
+        <div class="field-label">Color del avatar</div>
+        <div id="account-colors" class="swatches"></div>
+        <button type="submit" class="primary-btn">Añadir cuenta</button>
+      </form>
+    </section>
+
+    <section id="personalize-section" class="sidebar-section">
+      <h3>Personalizar página principal</h3>
+
+      <div class="field-label">Fondo</div>
+      <div id="bg-presets" class="bg-presets">
+        <button type="button" class="bg-preset" data-bg="carbon"><span class="bg-thumb thumb-carbon"></span>Carbón</button>
+        <button type="button" class="bg-preset" data-bg="midnight"><span class="bg-thumb thumb-midnight"></span>Medianoche</button>
+        <button type="button" class="bg-preset" data-bg="forest"><span class="bg-thumb thumb-forest"></span>Bosque</button>
+        <button type="button" class="bg-preset" data-bg="image"><span class="bg-thumb thumb-image"></span>Imagen</button>
+      </div>
+      <input id="bg-url" type="url" placeholder="URL de imagen de fondo (https://…)" aria-label="URL de imagen de fondo">
+
+      <div class="field-label">Difuminado (blur) · <span id="blur-value">14 px</span></div>
+      <input id="blur-range" type="range" min="0" max="24" step="1" value="14" aria-label="Intensidad del difuminado">
+
+      <div class="field-label">Acento</div>
+      <div id="accent-swatches" class="swatches"></div>
+
+      <div class="field-label">Ciudad para el tiempo</div>
+      <div class="city-row">
+        <input id="city-input" type="text" placeholder="Madrid" maxlength="40" aria-label="Ciudad para el tiempo">
+        <button id="city-save" type="button" class="primary-btn">Actualizar</button>
+      </div>
+
+      <button id="reset-settings" type="button" class="ghost-btn">Restablecer personalización</button>
+    </section>
+  </aside>
+
+  <script src="newtab.js"></script>
+</body>
+</html>

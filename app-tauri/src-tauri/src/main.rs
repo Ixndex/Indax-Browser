@@ -1,0 +1,538 @@
+/* Indax (Tauri) — proceso principal.
+ *
+ * Alternativa ligera y multiplataforma a Electron: binario Rust de pocos MB
+ * que usa el WebView del sistema operativo (WebView2 en Windows, WebKitGTK
+ * en Linux, WKWebView en macOS). Sin empaquetar un navegador entero.
+ *
+ * Ventana principal: la toolbar HTML (frontend/) arriba y una Webview por
+ * pestaña debajo (hijas de la ventana, vía Window::add_child).
+ * La pestaña nueva carga la NTP de este repo (frontend/newtab/).
+ */
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::webview::WebviewBuilder;
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Position, Rect, Size, Webview,
+    WebviewUrl, WindowEvent,
+};
+use url::Url;
+
+const TOOLBAR_H: f64 = 93.0; // alto CSS de tabsbar + addressbar (toolbar.css)
+const SEARCH_URL: &str = "https://duckduckgo.com/?q=";
+
+#[derive(Clone, Serialize)]
+struct TabOut {
+    id: String,
+    title: String,
+    url: String,
+    loading: bool,
+    active: bool,
+}
+
+#[derive(Clone, Serialize)]
+struct NavOut {
+    url: String,
+    loading: bool,
+}
+
+#[derive(Clone, Serialize)]
+struct StateOut {
+    tabs: Vec<TabOut>,
+    nav: NavOut,
+}
+
+struct Inner {
+    views: HashMap<String, Webview>,
+    infos: HashMap<String, TabOut>,
+    active: Option<String>,
+    counter: u64,
+}
+
+impl Default for Inner {
+    fn default() -> Self {
+        Self {
+            views: HashMap::new(),
+            infos: HashMap::new(),
+            active: None,
+            counter: 0,
+        }
+    }
+}
+
+struct AppState(Mutex<Inner>);
+
+/* ---------------- utilidades ---------------- */
+
+fn logical_size(app: &AppHandle) -> (f64, f64) {
+    let Some(win) = app.get_webview_window("main") else {
+        return (1280.0, 800.0);
+    };
+    let size = win.inner_size().unwrap_or(tauri::PhysicalSize::new(1280, 800));
+    let scale = win.scale_factor().unwrap_or(1.0);
+    (
+        size.width as f64 / scale,
+        size.height as f64 / scale,
+    )
+}
+
+fn is_ntp_url(url: &str) -> bool {
+    url.contains("newtab") || url == "about:blank"
+}
+
+fn title_for_url(url: &str) -> String {
+    if is_ntp_url(url) {
+        return "Nueva pestaña".into();
+    }
+    match Url::parse(url) {
+        Ok(u) => u
+            .host_str()
+            .map(|h| h.to_string())
+            .unwrap_or_else(|| url.to_string()),
+        Err(_) => url.to_string(),
+    }
+}
+
+fn ntp_url(app: &AppHandle) -> Url {
+    // El WebView principal sirve frontend/; su URL base nos da el esquema
+    // correcto en cada plataforma (tauri://localhost o https://tauri.localhost).
+    if let Some(wv) = app
+        .webviews()
+        .into_iter()
+        .find(|(_, w)| w.label() == "main")
+        .map(|(_, w)| w)
+    {
+        if let Ok(base) = wv.url() {
+            if let Ok(u) = base.join("newtab/newtab.html") {
+                return u;
+            }
+        }
+    }
+    Url::parse("tauri://localhost/newtab/newtab.html")
+        .expect("URL NTP por defecto válida")
+}
+
+fn navigable(app: &AppHandle, value: &str) -> Url {
+    let raw = value.trim();
+    if raw.is_empty() {
+        return ntp_url(app);
+    }
+    if let Ok(u) = Url::parse(raw) {
+        if matches!(u.scheme(), "http" | "https" | "file" | "about") {
+            return u;
+        }
+    }
+    let looks_like_url = !raw.contains(char::is_whitespace)
+        && raw
+            .split('/')
+            .next()
+            .map(|h| h.contains('.'))
+            .unwrap_or(false);
+    if looks_like_url {
+        if let Ok(u) = Url::parse(&format!("https://{raw}")) {
+            return u;
+        }
+    }
+    Url::parse(&format!("{}{}", SEARCH_URL, urlencoding(raw)))
+        .expect("URL de búsqueda válida")
+}
+
+// Percent-encoding mínimo para el término de búsqueda.
+fn urlencoding(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+fn parse_js_string(res: &str) -> String {
+    serde_json::from_str::<String>(res)
+        .unwrap_or_else(|_| res.trim().trim_matches('"').to_string())
+}
+
+/* ---------------- estado / eventos hacia la toolbar ---------------- */
+
+fn snapshot(app: &AppHandle) -> StateOut {
+    let state = app.state::<AppState>();
+    let inner = state.0.lock().expect("lock estado");
+    let mut tabs: Vec<TabOut> = inner
+        .infos
+        .values()
+        .cloned()
+        .map(|mut t| {
+            t.active = Some(&t.id) == inner.active.as_ref();
+            t
+        })
+        .collect();
+    tabs.sort_by_key(|t| t.id.clone());
+    let nav = inner
+        .active
+        .as_ref()
+        .and_then(|id| inner.infos.get(id))
+        .map(|t| NavOut {
+            url: t.url.clone(),
+            loading: t.loading,
+        })
+        .unwrap_or(NavOut {
+            url: String::new(),
+            loading: false,
+        });
+    StateOut { tabs, nav }
+}
+
+fn emit_state(app: &AppHandle) {
+    let snap = snapshot(app);
+    if let Some(win) = app.get_webview_window("main") {
+        // Nombres de evento sin "://" (el registro de eventos JS es estricto).
+        let _ = win.emit("indax-tabs", &snap.tabs);
+        let _ = win.emit("indax-nav", &snap.nav);
+    }
+}
+
+fn apply_layout(app: &AppHandle) {
+    let (w, h) = logical_size(app);
+    let rect = Rect {
+        position: Position::Logical(LogicalPosition::new(0.0, TOOLBAR_H)),
+        size: Size::Logical(LogicalSize::new(w, (h - TOOLBAR_H).max(0.0))),
+    };
+    let state = app.state::<AppState>();
+    let inner = state.0.lock().expect("lock estado");
+    for (id, view) in &inner.views {
+        if Some(id) == inner.active.as_ref() {
+            let _ = view.set_bounds(rect.clone());
+            let _ = view.show();
+        } else {
+            let _ = view.hide();
+        }
+    }
+}
+
+fn update_tab(app: &AppHandle, id: &str, f: impl FnOnce(&mut TabOut)) {
+    let state = app.state::<AppState>();
+    let mut inner = state.0.lock().expect("lock estado");
+    if let Some(info) = inner.infos.get_mut(id) {
+        f(info);
+    }
+}
+
+/* ---------------- pestañas ---------------- */
+
+fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String> {
+    // add_child vive en la Window plana (tras el feature `unstable`).
+    let window = app
+        .get_window("main")
+        .ok_or_else(|| "ventana principal no encontrada".to_string())?;
+    let (w, h) = logical_size(app);
+
+    let counter = {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        inner.counter += 1;
+        inner.counter
+    };
+    let id = format!("tab-{counter}");
+    let url = match target.as_deref().map(str::trim) {
+        None | Some("") => ntp_url(app),
+        Some(v) => navigable(app, v),
+    };
+
+    let app_nav = app.clone();
+    let id_nav = id.clone();
+    let app_load = app.clone();
+    let id_load = id.clone();
+
+    let builder = WebviewBuilder::new(id.clone(), WebviewUrl::External(url.clone()))
+        .on_navigation(move |new_url: &Url| {
+            let u = new_url.to_string();
+            let title = title_for_url(&u);
+            update_tab(&app_nav, &id_nav, |t| {
+                t.url = u;
+                t.loading = true;
+                if title != "Nueva pestaña" {
+                    t.title = title;
+                }
+            });
+            emit_state(&app_nav);
+            true
+        })
+        .on_page_load(move |webview, payload| {
+            use tauri::webview::PageLoadEvent;
+            let loading = matches!(payload.event(), PageLoadEvent::Started);
+            let u = payload.url().to_string();
+            let fallback = title_for_url(&u);
+            update_tab(&app_load, &id_load, |t| {
+                t.url = u.clone();
+                t.loading = loading;
+                if t.title.is_empty() || t.title == "Nueva pestaña" {
+                    t.title = fallback.clone();
+                }
+            });
+            emit_state(&app_load);
+
+            // Título real de la página (document.title) al terminar de cargar.
+            if matches!(payload.event(), PageLoadEvent::Finished) && !is_ntp_url(&u) {
+                let app_title = app_load.clone();
+                let id_title = id_load.clone();
+                let _ = webview.eval_with_callback("document.title", move |res: String| {
+                    let title = parse_js_string(&res);
+                    update_tab(&app_title, &id_title, |t| {
+                        if !title.is_empty() {
+                            t.title = title;
+                        }
+                        t.loading = false;
+                    });
+                    emit_state(&app_title);
+                });
+            }
+        });
+
+    let view = window
+        .add_child(
+            builder,
+            LogicalPosition::new(0.0, TOOLBAR_H),
+            LogicalSize::new(w, (h - TOOLBAR_H).max(0.0)),
+        )
+        .map_err(|e| e.to_string())?;
+
+    {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        inner.views.insert(id.clone(), view);
+        inner.infos.insert(
+            id.clone(),
+            TabOut {
+                id: id.clone(),
+                title: title_for_url(&url.to_string()),
+                url: url.to_string(),
+                loading: true,
+                active: true,
+            },
+        );
+        inner.active = Some(id.clone());
+    }
+    apply_layout(app);
+    emit_state(app);
+    schedule_load_watchdog(app, &id);
+    Ok(id)
+}
+
+/// El evento Finished puede perderse si la página termina de cargar antes de
+/// que la pestaña exista en el estado (p. ej. la NTP inicial). Este watchdog
+/// pregunta por readyState+título hasta que la carga se asienta y limpia el
+/// estado "loading" (y pone el título real) sin depender solo de ese evento.
+fn schedule_load_watchdog(app: &AppHandle, id: &str) {
+    let view = {
+        let state = app.state::<AppState>();
+        let inner = state.0.lock().expect("lock estado");
+        inner.views.get(id).cloned()
+    };
+    let Some(view) = view else { return };
+    let app = app.clone();
+    let id = id.to_string();
+    std::thread::spawn(move || {
+        for _ in 0..15 {
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            // ¿sigue existiendo y cargando?
+            let (exists, loading) = {
+                let state = app.state::<AppState>();
+                let inner = state.0.lock().expect("lock estado");
+                (
+                    inner.infos.contains_key(&id),
+                    inner
+                        .infos
+                        .get(&id)
+                        .map(|t| t.loading)
+                        .unwrap_or(false),
+                )
+            };
+            if !exists || !loading {
+                break;
+            }
+            let app_cb = app.clone();
+            let id_cb = id.clone();
+            let _ = view.eval_with_callback(
+                "document.readyState + '|' + document.title",
+                move |res: String| {
+                    let parsed = parse_js_string(&res);
+                    let (ready, title) = match parsed.split_once('|') {
+                        Some((r, t)) => (r.to_string(), t.to_string()),
+                        None => (String::new(), String::new()),
+                    };
+                    if ready == "complete" || ready == "interactive" {
+                        update_tab(&app_cb, &id_cb, |t| {
+                            t.loading = false;
+                            if !title.is_empty() && !is_ntp_url(&t.url.clone()) {
+                                t.title = title;
+                            }
+                        });
+                        emit_state(&app_cb);
+                    }
+                },
+            );
+        }
+    });
+}
+
+fn close_tab_inner(app: &AppHandle, id: &str) {
+    let removed_view = {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        let was_active = inner.active.as_deref() == Some(id);
+        let view = inner.views.remove(id);
+        inner.infos.remove(id);
+        if was_active {
+            inner.active = inner.infos.keys().next().cloned();
+        }
+        view
+    };
+    if let Some(view) = removed_view {
+        let _ = view.close();
+    }
+    // Nunca dejar la ventana sin pestaña.
+    let needs_new = {
+        let state = app.state::<AppState>();
+        let empty = state.0.lock().expect("lock estado").infos.is_empty();
+        empty
+    };
+    if needs_new {
+        let _ = create_tab(app, None);
+        return;
+    }
+    apply_layout(app);
+    emit_state(app);
+}
+
+fn active_view(app: &AppHandle) -> Option<Webview> {
+    let state = app.state::<AppState>();
+    let inner = state.0.lock().expect("lock estado");
+    inner
+        .active
+        .as_ref()
+        .and_then(|id| inner.views.get(id).cloned())
+}
+
+/* ---------------- comandos (toolbar -> Rust) ---------------- */
+
+#[tauri::command]
+fn new_tab(app: AppHandle, url: Option<String>) -> Result<String, String> {
+    create_tab(&app, url)
+}
+
+#[tauri::command]
+fn close_tab(app: AppHandle, id: String) {
+    close_tab_inner(&app, &id);
+}
+
+#[tauri::command]
+fn close_active_tab(app: AppHandle) {
+    let active = {
+        let state = app.state::<AppState>();
+        let current = state.0.lock().expect("lock estado").active.clone();
+        current
+    };
+    if let Some(id) = active {
+        close_tab_inner(&app, &id);
+    }
+}
+
+#[tauri::command]
+fn switch_tab(app: AppHandle, id: String) {
+    {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        if inner.infos.contains_key(&id) {
+            inner.active = Some(id);
+        }
+    }
+    apply_layout(&app);
+    emit_state(&app);
+}
+
+#[tauri::command]
+fn navigate(app: AppHandle, url: String) -> Result<(), String> {
+    let target = navigable(&app, &url);
+    let active_id = {
+        let state = app.state::<AppState>();
+        let current = state.0.lock().expect("lock estado").active.clone();
+        current
+    };
+    match active_view(&app) {
+        Some(view) => {
+            let result = view.navigate(target).map_err(|e| e.to_string());
+            if let (Ok(()), Some(id)) = (&result, &active_id) {
+                schedule_load_watchdog(&app, id);
+            }
+            result
+        }
+        None => Err("sin pestaña activa".into()),
+    }
+}
+
+#[tauri::command]
+fn go_back(app: AppHandle) {
+    // El WebView no expone historial por API: JS del propio marco lo hace.
+    if let Some(view) = active_view(&app) {
+        let _ = view.eval("history.back()");
+    }
+}
+
+#[tauri::command]
+fn go_forward(app: AppHandle) {
+    if let Some(view) = active_view(&app) {
+        let _ = view.eval("history.forward()");
+    }
+}
+
+#[tauri::command]
+fn reload_tab(app: AppHandle) {
+    if let Some(view) = active_view(&app) {
+        let _ = view.reload();
+    }
+}
+
+#[tauri::command]
+fn get_state(app: AppHandle) -> StateOut {
+    snapshot(&app)
+}
+
+/* ---------------- arranque ---------------- */
+
+fn main() {
+    tauri::Builder::default()
+        .manage(AppState(Mutex::new(Inner::default())))
+        .invoke_handler(tauri::generate_handler![
+            new_tab,
+            close_tab,
+            close_active_tab,
+            switch_tab,
+            navigate,
+            go_back,
+            go_forward,
+            reload_tab,
+            get_state
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            if let Some(window) = app.get_webview_window("main") {
+                let h = handle.clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::Resized(_) = event {
+                        apply_layout(&h);
+                    }
+                });
+            }
+            create_tab(&handle, None)?;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error al ejecutar Indax (Tauri)");
+}

@@ -1,0 +1,12 @@
+{
+  "browser": {
+    "theme": { "color_scheme": 2 },
+    "bookmark_bar": { "show_on_all_tabs": true }
+  },
+  "webkit": {
+    "webprefs": { "preferred_color_scheme": 2 }
+  },
+  "translate": { "enabled": false },
+  "profile": { "name": "Indax" },
+  "safebrowsing": { "enabled": true }
+}

@@ -1,0 +1,53 @@
+name: Build Indax (Chromium)
+
+# OJO: compilar Chromium NO cabe en un runner estandar de GitHub
+# (se necesitan >=16 GB RAM y >=80 GB de disco). Ejecuta este workflow
+# en un runner self-hosted grande cambiando `runs-on`, o usalo como
+# plantilla. Ver docs/BUILD.md.
+on:
+  workflow_dispatch:
+    inputs:
+      chromium_tag:
+        description: "Tag de Chromium (vacio = por defecto de fetch)"
+        required: false
+        default: ""
+      maxperf:
+        description: "Usar args.gn.maxperf (-march=x86-64-v3)"
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  build:
+    # Cambia a tu runner grande, p. ej.: runs-on: [self-hosted, linux, big]
+    runs-on: ubuntu-latest
+    timeout-minutes: 600
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar entorno
+        run: ./scripts/check_env.sh --strict
+
+      - name: Tests del repo
+        run: make test
+
+      - name: Fetch Chromium + parches Indax
+        env:
+          CHROMIUM_TAG: ${{ inputs.chromium_tag }}
+        run: ./scripts/fetch_chromium.sh
+
+      - name: Compilar Indax
+        run: |
+          if [ "${{ inputs.maxperf }}" = "true" ]; then
+            ./scripts/build.sh --maxperf
+          else
+            ./scripts/build.sh
+          fi
+
+      - name: Empaquetar
+        run: ./scripts/package.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: indax-linux-x64
+          path: dist/*.tar.gz

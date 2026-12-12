@@ -1,0 +1,46 @@
+Indax — Pendientes
+==================
+
+Pedido actual: página principal profesional (sin neón), más funciones y
+personalización, verificada con capturas de pantalla.
+[ x ] Calendario mensual en la página principal (navegación por meses,
+      día actual marcado, día seleccionado con fecha completa)
+[ x ] Blur: paneles frosted con backdrop-filter + fondo difuminado;
+      intensidad ajustable 0-24 px desde Personalizar
+[ x ] Tiempo: widget con ciudad configurable (Open-Meteo, sin clave),
+      temperatura, descripción, mín/máx y hora de actualización
+[ x ] Búsqueda web reforzada: sugerencias en vivo (Wikipedia
+      OpenSearch con CORS; el autocomplete de DuckDuckGo lo bloquea),
+      recientes guardadas, navegación con flechas/Enter/Esc
+[ x ] Sidebar derecha: cuentas (añadir con nombre/correo/color,
+      cambiar de cuenta activa, eliminar) + personalización
+      (presets de fondo, imagen por URL, blur, acento, ciudad)
+[ x ] Diseño profesional sin neón: acento esmeralda #34D399 (antes
+      #38FFA3 neón), sin glows, paneles sobrios con blur, iconos
+      rediseñados en consecuencia (tema/iconos regenerados)
+[ x ] Verificado con capturas: Chrome (NTP por defecto y con un
+      resultado de búsqueda en pestaña), Tauri y WebKitGTK
+
+Pendientes / mejoras futuras
+----------------------------
+[ ] Cuentas separadas de verdad: ajustes y accesos directos propios
+    por cuenta (hoy las cuentas son perfiles locales: cambian el
+    saludo/avatar; ajustes y tiles son globales)
+[ ] Sincronizar cuentas/ajustes entre dispositivos (requiere backend
+    de cuentas real; hoy todo es almacenamiento local del navegador)
+[ ] Tauri: atajos de teclado también con el foco en las páginas web
+    (plugin de atajos globales) y estado real de atrás/adelante
+[ ] Tauri: sustituir el polling de estado (800 ms) por eventos del
+    sistema cuando la build los entregue de forma fiable al JS
+[ ] Empaquetar instaladores Tauri (AppImage/.deb/.msi/.dmg) y
+    probarlos en una distro limpia / sin las dev libs instaladas
+[ ] Paquete .desktop e instalación sencilla para app-webkitgtk
+[ ] Sugerencias de búsqueda del motor elegido (hoy salen de la
+    OpenSearch de Wikipedia para cualquier motor; DuckDuckGo las
+    bloquea por CORS y Google/Bing exigen clave/API propia)
+[ ] Selector de imagen de fondo desde archivo local (hoy: URL)
+[ ] Streaming con DRM (Widevine) en WebKitGTK/Tauri-Linux: limitado
+    por el motor; en Windows WebView2 lo cubre el sistema
+[ ] Vigilar Servo (0.9.x) y Ladybird (alpha) como motores futuros
+[ ] Decidir si Electron se mantiene o se retira como variante
+[ ] Fork completo de Chromium (build.sh): máquina grande pendiente

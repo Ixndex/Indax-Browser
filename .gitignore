@@ -1,0 +1,29 @@
+# Checkout de Chromium y builds (decenas de GB, no versionar)
+.work/
+.tools/
+out/
+dist/
+
+# Perfil local de usuario
+.indax/
+
+# Python / sistema
+__pycache__/
+*.pyc
+.DS_Store
+*.profdata
+
+# Electron (app-electron): dependencias y assets sincronizados/generados
+node_modules/
+app-electron/newtab-resources/
+app-electron/indax.css
+app-electron/build/
+
+# Tauri (app-tauri): target de cargo y assets sincronizados/generados
+app-tauri/src-tauri/target/
+app-tauri/src-tauri/gen/
+app-tauri/src-tauri/icons/icon.png
+app-tauri/frontend/newtab/
+app-tauri/frontend/indax.css
+app-tauri/frontend/toolbar.html
+app-tauri/frontend/toolbar.css

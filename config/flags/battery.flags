@@ -1,0 +1,19 @@
+# Indax — perfil BATERÍA
+# Prioriza autonomia: limite de procesos renderer y cache menor.
+# La rasterizacion GPU y la decodificacion por hardware se MANTIENEN:
+# en hardware moderno decodificar video por GPU gasta menos que por CPU.
+--enable-gpu-rasterization
+--enable-zero-copy
+--enable-accelerated-video-decode
+--enable-accelerated-video-encode
+--enable-features=CanvasOopRasterization,WebUIDarkMode
+--disable-features=Translate,MediaRouter
+--disable-breakpad
+--disable-component-update
+--disable-domain-reliability
+--disable-background-networking
+--renderer-process-limit=4
+--disk-cache-size=104857600
+--media-cache-size=20971520
+--no-first-run
+--no-default-browser-check

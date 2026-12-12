@@ -1,0 +1,287 @@
+"""Tests de Indax: paleta/contraste, manifiestos, launcher, parches, args.gn."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "patches"))
+
+
+def load_json(*parts):
+    return json.loads(ROOT.joinpath(*parts).read_text())
+
+
+def luminance(hexc):
+    c = [int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def contrast(a, b):
+    la, lb = luminance(a), luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def rgb_list(hexc):
+    h = hexc.lstrip("#")
+    return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+
+
+class TestPalette(unittest.TestCase):
+    def setUp(self):
+        self.c = load_json("palette", "indax-palette.json")["colors"]
+
+    def test_pure_black(self):
+        self.assertEqual(self.c["black"]["pure"], "#000000")
+
+    def test_contrast_aaa_mint_and_text(self):
+        black = self.c["black"]["pure"]
+        self.assertGreaterEqual(contrast(self.c["mint"]["primary"], black), 7.0)
+        self.assertGreaterEqual(contrast(self.c["text"]["primary"], black), 7.0)
+        self.assertGreaterEqual(contrast(self.c["text"]["secondary"], black), 7.0)
+        # Muted solo debe usarse como secundario: al menos AA normal.
+        self.assertGreaterEqual(contrast(self.c["text"]["muted"], black), 4.5)
+        # Texto negro sobre boton menta: AAA.
+        self.assertGreaterEqual(contrast(black, self.c["mint"]["primary"]), 7.0)
+
+    def test_css_generated_from_palette(self):
+        css = (ROOT / "palette/indax.css").read_text()
+        self.assertIn("--indax-black: #000000", css)
+        self.assertIn(self.c["mint"]["primary"], css)
+        soft = rgb_list(self.c["mint"]["soft"])
+        expected = "--indax-border: rgba({}, {}, {}, 0.14)".format(*soft)
+        self.assertIn(expected, css)
+
+
+class TestTheme(unittest.TestCase):
+    def test_theme_matches_palette(self):
+        palette = load_json("palette", "indax-palette.json")["colors"]
+        theme = load_json("theme", "manifest.json")
+        colors = theme["theme"]["colors"]
+        self.assertEqual(colors["frame"], rgb_list(palette["black"]["pure"]))
+        self.assertEqual(colors["toolbar"], rgb_list(palette["black"]["abyss"]))
+        self.assertEqual(colors["ntp_background"], rgb_list(palette["black"]["pure"]))
+        self.assertEqual(colors["ntp_link"], rgb_list(palette["mint"]["primary"]))
+        self.assertEqual(colors["omnibox_background"], rgb_list(palette["black"]["raised"]))
+        self.assertEqual(colors["tab_text"], rgb_list(palette["text"]["primary"]))
+
+    def test_theme_manifest_valid(self):
+        theme = load_json("theme", "manifest.json")
+        self.assertEqual(theme["manifest_version"], 3)
+        for path in theme["icons"].values():
+            self.assertTrue((ROOT / "theme" / path).exists(), path)
+
+
+class TestNewTab(unittest.TestCase):
+    def test_manifest_and_files(self):
+        base = ROOT / "extensions/indax-newtab"
+        m = load_json("extensions", "indax-newtab", "manifest.json")
+        self.assertEqual(m["chrome_url_overrides"]["newtab"], "newtab.html")
+        for f in ("newtab.html", "newtab.css", "newtab.js", "indax.css"):
+            self.assertTrue((base / f).exists(), f)
+        html = (base / "newtab.html").read_text()
+        self.assertIn('lang="es"', html)
+        self.assertIn("search-input", html)
+        # Página principal profesional: calendario, tiempo, sidebar de cuentas
+        for needle in ("cal-grid", "weather-temp", "sidebar", "account-form",
+                       "account-list", "blur-range", "city-input",
+                       "bg-presets", "accent-swatches", "suggestions"):
+            self.assertIn(needle, html)
+
+    def test_newtab_js_features(self):
+        js = (ROOT / "extensions/indax-newtab/newtab.js").read_text()
+        for needle in ("renderCalendar", "loadWeather", "openSidebar",
+                       "renderAccounts", "fetchSuggestions", "opensearch",
+                       "indax.settings", "indax.accounts", "#34D399"):
+            self.assertIn(needle, js)
+
+
+class TestIcons(unittest.TestCase):
+    def test_png_icons_exist_and_are_png(self):
+        for size in (16, 48, 128, 512):
+            p = ROOT / f"assets/icons/indax-{size}.png"
+            self.assertTrue(p.exists(), p)
+            self.assertEqual(p.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_icon_svg_is_circle_and_ix_times_transparent(self):
+        svg = (ROOT / "assets/indax.svg").read_text()
+        self.assertIn("<circle", svg)
+        self.assertIn(">Ix</text>", svg)
+        self.assertIn("Times New Roman", svg)
+        # Transparente: nada de fondo negro en el icono.
+        self.assertNotIn("#000000", svg)
+        self.assertNotIn("<rect", svg)
+
+
+class TestGnArgs(unittest.TestCase):
+    def test_optimized_release_args(self):
+        text = (ROOT / "config/gn-args/args.gn").read_text()
+        for needle in ("is_official_build = true", "enable_lto = true",
+                       "thin_lto_enable_optimizations = true",
+                       "symbol_level = 0", "is_chrome_branded = false",
+                       "proprietary_codecs = true", "enable_widevine = true"):
+            self.assertIn(needle, text)
+
+
+class TestLauncher(unittest.TestCase):
+    def _fake_browser(self, tmp):
+        fake = Path(tmp) / "fake-chrome"
+        fake.write_text("#!/bin/sh\necho fake-chrome \"$@\"\n")
+        fake.chmod(0o755)
+        return fake
+
+    def test_dry_run_balanced_contains_flags_and_theme(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, INDAX_BROWSER_BIN=str(self._fake_browser(tmp)),
+                       INDAX_HOME=str(Path(tmp) / "profile"))
+            out = subprocess.run(
+                ["bash", str(ROOT / "launcher/indax.sh"), "--dry-run"],
+                capture_output=True, text=True, env=env, check=True).stdout
+            self.assertIn("--enable-gpu-rasterization", out)
+            self.assertIn("--enable-zero-copy", out)
+            self.assertIn("--load-extension=", out)
+            self.assertIn("theme", out)
+            self.assertIn("indax-newtab", out)
+
+    def test_dry_run_no_extensions_and_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, INDAX_BROWSER_BIN=str(self._fake_browser(tmp)))
+            out = subprocess.run(
+                ["bash", str(ROOT / "launcher/indax.sh"), "--dry-run",
+                 "--no-extensions", "--profile=privacy"],
+                capture_output=True, text=True, env=env, check=True).stdout
+            self.assertNotIn("--load-extension", out)
+            self.assertIn("--disable-sync", out)
+
+    def test_unknown_profile_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, INDAX_BROWSER_BIN=str(self._fake_browser(tmp)))
+            r = subprocess.run(
+                ["bash", str(ROOT / "launcher/indax.sh"), "--dry-run",
+                 "--profile=nope"],
+                capture_output=True, text=True, env=env)
+            self.assertNotEqual(r.returncode, 0)
+
+
+class TestElectronApp(unittest.TestCase):
+    """La alternativa ligera: estructura Electron sin compilar Chromium."""
+
+    BASE = ROOT / "app-electron"
+
+    def test_files_exist(self):
+        for f in ("package.json", "main.js", "preload.js", "toolbar.html",
+                  "toolbar.css", "toolbar.js", "scripts/sync-assets.js"):
+            self.assertTrue((self.BASE / f).exists(), f)
+
+    def test_package_json(self):
+        pkg = load_json("app-electron", "package.json")
+        self.assertEqual(pkg["main"], "main.js")
+        self.assertIn("electron", json.dumps(pkg.get("build", {})) + json.dumps(pkg))
+        self.assertIn("start", pkg["scripts"])
+
+    def test_main_uses_views_and_hardening(self):
+        main = (self.BASE / "main.js").read_text()
+        self.assertIn("WebContentsView", main)
+        self.assertIn("contextIsolation: true", main)
+        self.assertIn("sandbox: true", main)
+        self.assertIn("newtab", main)
+
+    def test_preload_bridge_only(self):
+        preload = (self.BASE / "preload.js").read_text()
+        self.assertIn("contextBridge.exposeInMainWorld", preload)
+        self.assertNotIn("require(\"fs\")", preload)
+
+
+class TestTauriApp(unittest.TestCase):
+    """Alternativa elegida: Tauri ligero multiplataforma (WebView del SO)."""
+
+    BASE = ROOT / "app-tauri"
+
+    def test_files_exist(self):
+        for f in ("src-tauri/src/main.rs", "src-tauri/Cargo.toml",
+                  "src-tauri/tauri.conf.json", "frontend/toolbar.js",
+                  "scripts/sync.mjs", "package.json"):
+            self.assertTrue((self.BASE / f).exists(), f)
+
+    def test_cargo_unstable_and_optimized_release(self):
+        cargo = (self.BASE / "src-tauri/Cargo.toml").read_text()
+        # add_child (pestañas como webviews hijas) requiere el feature unstable.
+        self.assertIn('"unstable"', cargo)
+        self.assertIn("lto = true", cargo)
+        self.assertIn("strip = true", cargo)
+
+    def test_conf_and_backend(self):
+        conf = load_json("app-tauri", "src-tauri", "tauri.conf.json")
+        win = conf["app"]["windows"][0]
+        self.assertEqual(win["url"], "toolbar.html")
+        self.assertEqual(win["backgroundColor"], "#000000")
+        main_rs = (self.BASE / "src-tauri/src/main.rs").read_text()
+        for needle in ("add_child", "get_window", "eval_with_callback", "new_tab"):
+            self.assertIn(needle, main_rs)
+        toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
+        self.assertIn("get_state", toolbar_js)  # polling de estado (respaldo)
+
+
+class TestWebkitGtkApp(unittest.TestCase):
+    """Alternativa Linux-first: WebKitGTK nativo en Python (sin Electron)."""
+
+    BASE = ROOT / "app-webkitgtk"
+
+    def test_files_and_syntax(self):
+        import ast
+        script = self.BASE / "indax.py"
+        self.assertTrue(script.exists())
+        self.assertTrue((self.BASE / "run.sh").exists())
+        ast.parse(script.read_text())  # sintaxis válida sin ejecutar imports GI
+
+    def test_uses_system_webkit_and_palette(self):
+        src = (self.BASE / "indax.py").read_text()
+        self.assertIn('require_version("WebKit2", "4.1")', src)
+        self.assertIn("indax-palette.json", src)
+        self.assertIn("newtab.html", src)
+
+
+class TestPatcher(unittest.TestCase):
+    def _fixture(self, base: Path):
+        (base / "chrome/app").mkdir(parents=True)
+        (base / "chrome/common").mkdir(parents=True)
+        (base / "chrome/browser/ui/color").mkdir(parents=True)
+        (base / "chrome/app/chromium_strings.grd").write_text(
+            '<string name="IDS_PRODUCT_NAME">Chromium</string>\n'
+            '<string name="IDS_SHORT_PRODUCT_NAME">Chromium</string>\n'
+            '<string name="IDS_AUTHORS">The Chromium Authors</string>\n')
+        (base / "chrome/common/chrome_constants.cc").write_text(
+            'const char kChromeAppName[] = "Chromium";\n')
+
+    def test_apply_branding_idempotent_and_keeps_authors(self):
+        import apply_indax
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src"
+            src.mkdir()
+            self._fixture(src)
+            self.assertEqual(apply_indax.main(["--src", str(src)]), 0)
+            grd = (src / "chrome/app/chromium_strings.grd").read_text()
+            self.assertIn('<string name="IDS_PRODUCT_NAME">Indax</string>', grd)
+            # La licencia/créditos BSD NO se tocan.
+            self.assertIn("The Chromium Authors", grd)
+            consts = (src / "chrome/common/chrome_constants.cc").read_text()
+            self.assertIn('kChromeAppName[] = "Indax"', consts)
+            header = (src / "chrome/browser/ui/color/indax_palette.h").read_text()
+            mint = load_json("palette", "indax-palette.json")["colors"]["mint"]["primary"]
+            self.assertIn(f"kMintPrimary = 0x{mint.lstrip('#').upper()}", header)
+            # Segunda pasada: idempotente, sin error.
+            self.assertEqual(apply_indax.main(["--src", str(src)]), 0)
+
+    def test_rejects_non_chromium_tree(self):
+        import apply_indax
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(apply_indax.main(["--src", tmp]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

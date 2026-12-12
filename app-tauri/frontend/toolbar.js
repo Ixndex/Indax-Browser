@@ -1,0 +1,139 @@
+/* Indax (Tauri) — lógica de la barra (pestañas + omnibox) vía __TAURI__. */
+"use strict";
+
+const core = window.__TAURI__.core;
+const event = window.__TAURI__.event;
+const invoke = core.invoke;
+
+const tabsEl = document.getElementById("tabs");
+const omnibox = document.getElementById("omnibox");
+const backBtn = document.getElementById("nav-back");
+const forwardBtn = document.getElementById("nav-forward");
+const reloadBtn = document.getElementById("nav-reload");
+
+const isNtpUrl = (url) => !url || url.includes("newtab") || url === "about:blank";
+const prettyUrl = (url) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+const hostOf = (url) => {
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
+};
+
+function faviconFor(tab, container) {
+  container.innerHTML = "";
+  const host = hostOf(tab.url || "");
+  if (host) {
+    const img = document.createElement("img");
+    img.className = "favicon";
+    img.alt = "";
+    img.src = "https://www.google.com/s2/favicons?domain=" +
+      encodeURIComponent(host) + "&sz=32";
+    img.addEventListener("error", () => showLetter(container, tab), { once: true });
+    container.appendChild(img);
+  } else {
+    showLetter(container, tab);
+  }
+}
+function showLetter(container, tab) {
+  container.innerHTML = "";
+  const span = document.createElement("span");
+  span.className = "favicon-letter";
+  span.textContent = (tab.title || "I").charAt(0).toUpperCase();
+  container.appendChild(span);
+}
+
+function renderTabs(tabs) {
+  tabsEl.innerHTML = "";
+  for (const tab of tabs) {
+    const el = document.createElement("div");
+    el.className = "tab" + (tab.active ? " active" : "");
+    el.setAttribute("role", "tab");
+    el.setAttribute("aria-selected", tab.active ? "true" : "false");
+    el.title = (tab.title || "") + (tab.url ? "\n" + tab.url : "");
+
+    const fav = document.createElement("span");
+    if (tab.loading) {
+      fav.className = "spinner";
+    } else {
+      faviconFor(tab, fav);
+    }
+    el.appendChild(fav);
+
+    const title = document.createElement("span");
+    title.className = "tab-title";
+    title.textContent = tab.title || "Nueva pestaña";
+    el.appendChild(title);
+
+    const close = document.createElement("button");
+    close.className = "tab-close";
+    close.textContent = "×";
+    close.title = "Cerrar pestaña";
+    close.setAttribute("aria-label", "Cerrar " + (tab.title || "pestaña"));
+    close.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      invoke("close_tab", { id: tab.id });
+    });
+    el.appendChild(close);
+
+    el.addEventListener("click", () => invoke("switch_tab", { id: tab.id }));
+    el.addEventListener("auxclick", (ev) => {
+      if (ev.button === 1) invoke("close_tab", { id: tab.id });
+    });
+    tabsEl.appendChild(el);
+  }
+}
+
+function renderNav(state) {
+  reloadBtn.textContent = state.loading ? "×" : "⟳";
+  reloadBtn.title = state.loading ? "Recargar" : "Recargar (Ctrl+R)";
+  if (document.activeElement !== omnibox) {
+    omnibox.value = isNtpUrl(state.url) ? "" : prettyUrl(state.url || "");
+  }
+}
+
+document.getElementById("new-tab").addEventListener("click", () =>
+  invoke("new_tab", { url: null }));
+backBtn.addEventListener("click", () => invoke("go_back"));
+forwardBtn.addEventListener("click", () => invoke("go_forward"));
+reloadBtn.addEventListener("click", () => invoke("reload_tab"));
+
+document.getElementById("omnibox-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const value = omnibox.value.trim();
+  if (value) invoke("navigate", { url: value });
+  omnibox.select();
+});
+omnibox.addEventListener("focus", () => omnibox.select());
+
+/* Atajos cuando el foco está en la toolbar (en las páginas web no hay IPC:
+   limitación conocida de la v1, ver docs/ALTERNATIVAS.md). */
+document.addEventListener("keydown", (ev) => {
+  if (!(ev.ctrlKey || ev.metaKey)) return;
+  const k = ev.key.toLowerCase();
+  if (k === "t") { ev.preventDefault(); invoke("new_tab", { url: null }); }
+  else if (k === "l") { ev.preventDefault(); omnibox.focus(); omnibox.select(); }
+  else if (k === "r") { ev.preventDefault(); invoke("reload_tab"); }
+  else if (k === "w") { ev.preventDefault(); invoke("close_active_tab"); }
+});
+
+event.listen("indax-tabs", (e) => renderTabs(e.payload)).catch((err) =>
+  console.error("listen indax-tabs", err));
+event.listen("indax-nav", (e) => renderNav(e.payload)).catch((err) =>
+  console.error("listen indax-nav", err));
+
+/* Respaldo por polling: en esta build los eventos emitidos desde callbacks
+   de webview no siempre llegan al listener JS, así que el estado se pide
+   cada 800 ms y solo se repinta si cambió (barato: son 1-2 pestañas). */
+let lastStateJson = "";
+function pollState() {
+  invoke("get_state")
+    .then((s) => {
+      const json = JSON.stringify(s);
+      if (json !== lastStateJson) {
+        lastStateJson = json;
+        renderTabs(s.tabs);
+        renderNav(s.nav);
+      }
+    })
+    .catch(() => {});
+}
+pollState();
+setInterval(pollState, 800);

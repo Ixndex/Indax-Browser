@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Indax</title>
+  <!-- indax.css lo genera scripts/sync-assets.js desde palette/indax-palette.json -->
+  <link rel="stylesheet" href="indax.css">
+  <link rel="stylesheet" href="toolbar.css">
+</head>
+<body>
+  <div class="tabsbar">
+    <div id="tabs" class="tabs" role="tablist" aria-label="Pestañas"></div>
+    <button id="new-tab" class="icon-btn" title="Nueva pestaña (Ctrl+T)" aria-label="Nueva pestaña">+</button>
+    <span class="brand" title="Indax">
+      <svg viewBox="0 0 512 512" width="20" height="20" aria-hidden="true">
+        <circle cx="256" cy="256" r="168" fill="none" stroke="#34D399" stroke-width="40"/>
+        <text x="256" y="264" text-anchor="middle" dominant-baseline="central"
+              font-family="'Times New Roman', 'Liberation Serif', Times, serif"
+              font-size="255" fill="#34D399">Ix</text>
+      </svg>
+      <span>IND<span class="mint">A</span>X</span>
+    </span>
+  </div>
+
+  <div class="addressbar">
+    <button id="nav-back" class="icon-btn" title="Atrás" aria-label="Atrás">‹</button>
+    <button id="nav-forward" class="icon-btn" title="Adelante" aria-label="Adelante">›</button>
+    <button id="nav-reload" class="icon-btn" title="Recargar (Ctrl+R)" aria-label="Recargar">⟳</button>
+    <form id="omnibox-form" class="omnibox" role="search">
+      <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
+           stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>
+      </svg>
+      <input id="omnibox" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Buscar con DuckDuckGo o escribir una URL" aria-label="Dirección o búsqueda">
+    </form>
+    <span class="hint" title="Atajos: Ctrl+T nueva pestaña · Ctrl+W cerrar · Ctrl+L dirección">⌘</span>
+  </div>
+
+  <script src="toolbar.js"></script>
+</body>
+</html>

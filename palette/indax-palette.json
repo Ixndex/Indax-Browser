@@ -1,0 +1,33 @@
+{
+  "name": "Indax",
+  "version": "1.0.0",
+  "description": "Dark mode: verde menta sobre negro puro. Fuente unica de verdad de color de Indax.",
+  "colors": {
+    "black": {
+      "pure":     "#000000",
+      "abyss":    "#020604",
+      "panel":    "#050A07",
+      "raised":   "#07110B",
+      "elevated": "#0A1810",
+      "hover":    "#0E2417"
+    },
+    "mint": {
+      "primary": "#34D399",
+      "bright":  "#6EE7B7",
+      "soft":    "#A7F3D0",
+      "deep":    "#059669",
+      "dark":    "#064E3B"
+    },
+    "text": {
+      "primary":   "#E8FFF3",
+      "secondary": "#9EC9B2",
+      "muted":     "#5F7D6B",
+      "disabled":  "#3A4D42"
+    },
+    "semantic": {
+      "warning": "#FFC857",
+      "danger":  "#FF5C5C",
+      "info":    "#57C8FF"
+    }
+  }
+}

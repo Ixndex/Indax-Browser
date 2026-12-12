@@ -1,0 +1,24 @@
+/* GENERADO por scripts/generate_assets.py desde palette/indax-palette.json */
+:root {
+  --indax-black: #000000;
+  --indax-abyss: #020604;
+  --indax-panel: #050A07;
+  --indax-raised: #07110B;
+  --indax-elevated: #0A1810;
+  --indax-hover: #0E2417;
+  --indax-mint: #34D399;
+  --indax-mint-bright: #6EE7B7;
+  --indax-mint-soft: #A7F3D0;
+  --indax-mint-deep: #059669;
+  --indax-mint-dark: #064E3B;
+  --indax-text: #E8FFF3;
+  --indax-text-secondary: #9EC9B2;
+  --indax-text-muted: #5F7D6B;
+  --indax-text-disabled: #3A4D42;
+  --indax-warning: #FFC857;
+  --indax-danger: #FF5C5C;
+  --indax-info: #57C8FF;
+  --indax-border: rgba(167, 243, 208, 0.14);
+  --indax-border-strong: rgba(52, 211, 153, 0.38);
+  --indax-glow: rgba(52, 211, 153, 0.16);
+}

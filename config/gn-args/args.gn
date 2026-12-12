@@ -1,0 +1,52 @@
+# Indax — args.gn de release optimizado (Linux x64)
+# Copia este archivo a <chromium>/out/Indax/args.gn antes de `gn gen out/Indax`
+# (scripts/build.sh lo hace por ti). Ver docs/OPTIMIZACIONES.md para el porqué de cada arg.
+#
+# Objetivo: binario rápido y pequeño, sin telemetría de marca Google,
+# listo para ThinLTO + PGO (fase 2 tras perfilar, ver docs/BUILD.md).
+
+is_debug = false
+is_official_build = true
+
+target_os = "linux"
+target_cpu = "x64"
+
+# Sin marca Google Chrome: usa Chromium, sin API keys ni informes de marca.
+is_chrome_branded = false
+google_api_key = ""
+google_default_client_id = ""
+google_default_client_secret = ""
+
+# Tamaño: sin símbolos no necesarios (0 = sin coste de rendimiento).
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+
+# Sin comprobaciones de debug en producción.
+dcheck_always_on = false
+enable_iterator_debugging = false
+v8_enable_debugging_features = false
+treat_warnings_as_errors = false
+
+# Rendimiento: LTO fino + optimizaciones del enlazador.
+enable_lto = true
+thin_lto_enable_optimizations = true
+
+# PGO: 0 = sin perfil todavía. Fase 1 instrumenta, fase 2 usa el perfil
+# (scripts/build.sh --pgo-phase=N ajusta esta línea automáticamente).
+chrome_pgo_phase = 0
+
+# Multimedial completa: códecs privativos + Widevine (streaming) como en Chrome oficial.
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+enable_widevine = true
+
+# Sin config de pruebas de field trials en el binario de release.
+disable_fieldtrial_testing_config = true
+
+# --- Opciones experimentales (descomentar bajo tu responsabilidad) ---
+# Limita enlaces paralelos si tienes <32 GB de RAM (evita OOM al enlazar):
+# concurrent_links = 2
+# Requiere CPU con AVX2/BMI2 (x86-64-v3, 2015+). Ver args.gn.maxperf.
+# extra_cxxflags = [ "-march=x86-64-v3" ]
+# extra_cflags = [ "-march=x86-64-v3" ]

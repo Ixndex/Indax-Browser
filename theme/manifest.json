@@ -1,0 +1,89 @@
+{
+  "manifest_version": 3,
+  "name": "Indax — Verde Menta sobre Negro Puro",
+  "description": "Tema oscuro Indax: negro puro (#000000) con acentos verde menta. Generado desde palette/indax-palette.json por scripts/generate_assets.py.",
+  "version": "1.0.0",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "theme": {
+    "colors": {
+      "frame": [
+        0,
+        0,
+        0
+      ],
+      "frame_inactive": [
+        2,
+        6,
+        4
+      ],
+      "toolbar": [
+        2,
+        6,
+        4
+      ],
+      "background_tab": [
+        5,
+        10,
+        7
+      ],
+      "button_background": [
+        10,
+        24,
+        16
+      ],
+      "tab_text": [
+        232,
+        255,
+        243
+      ],
+      "tab_background_text": [
+        158,
+        201,
+        178
+      ],
+      "bookmark_text": [
+        167,
+        243,
+        208
+      ],
+      "ntp_background": [
+        0,
+        0,
+        0
+      ],
+      "ntp_text": [
+        232,
+        255,
+        243
+      ],
+      "ntp_link": [
+        52,
+        211,
+        153
+      ],
+      "ntp_link_underline": [
+        5,
+        150,
+        105
+      ],
+      "omnibox_background": [
+        7,
+        17,
+        11
+      ],
+      "omnibox_text": [
+        232,
+        255,
+        243
+      ]
+    },
+    "properties": {
+      "ntp_background_alignment": "bottom",
+      "ntp_background_repeat": "no-repeat"
+    }
+  }
+}
