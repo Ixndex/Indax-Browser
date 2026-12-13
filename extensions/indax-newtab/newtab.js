@@ -485,7 +485,7 @@
      - Con botón manual y cambios locales -> subir (409 si otro llegó
        antes: gana el servidor y se avisa en la UI).
      - Al abrir: solo bajar si procede (pull silencioso). */
-  var syncConfig = { url: "", key: "", lastRev: null, lastHash: "" };
+  var syncConfig = { url: "", key: "", lastRev: null, lastHash: "", cloudUser: "" };
   var syncInFlight = false;
   var applyingRemote = false;
   var autoSyncTimer = null;
@@ -629,6 +629,83 @@
     syncConfig.key = syncKeyInput.value.trim();
     saveSyncConfig();
     syncNow(true);
+  });
+
+  /* Cuenta en la nube: login/registro contra el mismo servidor. Al entrar,
+     el token de sesión pasa a ser la credencial de sync (syncConfig.key),
+     y se sincroniza en el acto. La clave legacy de LAN sigue valiendo si
+     no se usa cuenta. */
+  var cloudUserInput = document.getElementById("cloud-user");
+  var cloudPassInput = document.getElementById("cloud-pass");
+  var cloudMsgEl = document.getElementById("cloud-msg");
+  var cloudLogoutBtn = document.getElementById("cloud-logout");
+
+  function cloudMsg(text, isError) {
+    cloudMsgEl.textContent = text;
+    cloudMsgEl.classList.toggle("error", !!isError);
+    cloudMsgEl.hidden = false;
+  }
+
+  async function cloudAuth(register) {
+    var url = syncUrlInput.value.trim().replace(/\/+$/, "");
+    var username = cloudUserInput.value.trim().toLowerCase();
+    var password = cloudPassInput.value;
+    if (!url) {
+      cloudMsg("Primero escribe la URL del servidor (arriba).", true);
+      return;
+    }
+    if (!username || !password) {
+      cloudMsg("Escribe usuario y contraseña.", true);
+      return;
+    }
+    syncConfig.url = url;
+    saveSyncConfig();
+    try {
+      var res = await fetch(url + (register ? "/auth/register" : "/auth/login"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username: username, password: password })
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok || !data.token) {
+        throw new Error(data.error || ("Servidor: HTTP " + res.status));
+      }
+      syncConfig.key = data.token;
+      syncConfig.cloudUser = data.username || username;
+      saveSyncConfig();
+      syncKeyInput.value = data.token;
+      cloudLogoutBtn.hidden = false;
+      cloudPassInput.value = "";
+      cloudMsg(register
+        ? "Cuenta creada como " + syncConfig.cloudUser + ": sincronizando…"
+        : "Sesión iniciada como " + syncConfig.cloudUser + ": sincronizando…");
+      syncNow(true);
+    } catch (e) {
+      cloudMsg("Error: " + (e.message || "no se pudo contactar con el servidor"), true);
+    }
+  }
+  document.getElementById("cloud-login").addEventListener("click", function () {
+    cloudAuth(false);
+  });
+  document.getElementById("cloud-register").addEventListener("click", function () {
+    cloudAuth(true);
+  });
+  cloudLogoutBtn.addEventListener("click", async function () {
+    var url = (syncConfig.url || "").trim().replace(/\/+$/, "");
+    try {
+      if (url && syncConfig.key) {
+        await fetch(url + "/auth/logout", {
+          method: "POST",
+          headers: { "x-indax-key": syncConfig.key }
+        });
+      }
+    } catch (e) { /* la sesión local se limpia igual */ }
+    syncConfig.key = "";
+    syncConfig.cloudUser = "";
+    saveSyncConfig();
+    syncKeyInput.value = "";
+    cloudLogoutBtn.hidden = true;
+    cloudMsg("Sesión en la nube cerrada en este dispositivo.");
   });
 
   /* ---------------- sidebar ---------------- */
@@ -1194,10 +1271,12 @@
       storeGet("indax.syncConfig", null, function (savedCfg) {
         if (savedCfg && typeof savedCfg === "object") {
           syncConfig = Object.assign(
-            { url: "", key: "", lastRev: null, lastHash: "" }, savedCfg);
+            { url: "", key: "", lastRev: null, lastHash: "", cloudUser: "" }, savedCfg);
         }
         syncUrlInput.value = syncConfig.url || "";
         syncKeyInput.value = syncConfig.key || "";
+        cloudUserInput.value = syncConfig.cloudUser || "";
+        cloudLogoutBtn.hidden = !syncConfig.cloudUser;
         if (syncConfig.url && syncConfig.key) {
           // Al abrir: bajar cambios del servidor si no hay nada local
           // pendiente; si quedó algo sin subir de la sesión anterior, subirlo.

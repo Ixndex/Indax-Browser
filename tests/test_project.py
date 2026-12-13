@@ -106,7 +106,8 @@ class TestNewTab(unittest.TestCase):
                        "indax.settings.", "indax.tiles.",
                        "indax-profile", "exportProfile", "bg-file",
                        "syncNow", "indax.syncConfig",
-                       "scheduleAutoSync", "syncInFlight", "applyingRemote"):
+                       "scheduleAutoSync", "syncInFlight", "applyingRemote",
+                       "cloudAuth", "/auth/register", "/auth/logout"):
             # las claves por-cuenta se construyen como "indax.settings." + id
             self.assertIn(needle, js)
 
@@ -428,6 +429,109 @@ class TestSyncServerHttps(unittest.TestCase):
                 self.assertEqual((code, body["rev"]), (200, 1))
                 code, body = req("GET", "/profile", h)
                 self.assertEqual(body["profile"]["accounts"][0]["name"], "TLS")
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+
+class TestSyncCloudAuth(unittest.TestCase):
+    """Cuentas en la nube: registro/login/logout y convivencia con legacy."""
+
+    @unittest.skipUnless(shutil.which("node"), "node no disponible")
+    def test_register_login_logout_and_legacy_key(self):
+        import time
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        base = f"http://127.0.0.1:{port}"
+        profile = {
+            "app": "indax-profile", "version": 1,
+            "accounts": [{"id": "guest", "name": "Nube A", "email": "",
+                          "color": "#34D399"}],
+            "activeAccountId": "guest", "dataByAccount": {},
+        }
+
+        def req(method, path, headers=None, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            r = urllib.request.Request(base + path, data=data, method=method,
+                                         headers=headers or {})
+            try:
+                with urllib.request.urlopen(r, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read().decode())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, PORT=str(port),
+                       INDAX_SYNC_KEY="clave-legacy",
+                       INDAX_SYNC_DATA=str(Path(tmp) / "store.json"))
+            env.pop("IND" + "AX_PROFILES", None)
+            proc = subprocess.Popen(
+                ["node", str(ROOT / "sync-server/server.mjs")], env=env,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                deadline = time.time() + 10
+                while time.time() < deadline:
+                    try:
+                        code, body = req("GET", "/health")
+                        break
+                    except Exception:
+                        time.sleep(0.2)
+                else:
+                    self.fail("el servidor cloud no respondió")
+                self.assertTrue(body["auth"])
+
+                h_json = {"content-type": "application/json"}
+                # Registro (201 + token) y duplicado (409)
+                code, body = req("POST", "/auth/register", h_json,
+                                 {"username": "AliceNube",
+                                  "password": "secreto12345"})
+                self.assertEqual(code, 201)
+                self.assertEqual(body["namespace"], "user:alicenube")
+                token1 = body["token"]
+                code, _ = req("POST", "/auth/register", h_json,
+                              {"username": "alicenube",
+                               "password": "secreto12345"})
+                self.assertEqual(code, 409)
+                # Contraseña corta (400) y login malo (401)
+                code, _ = req("POST", "/auth/register", h_json,
+                              {"username": "bea", "password": "corta"})
+                self.assertEqual(code, 400)
+                code, _ = req("POST", "/auth/login", h_json,
+                              {"username": "alicenube",
+                               "password": "incorrecta"})
+                self.assertEqual(code, 401)
+
+                # PUT con el token del registro; login nuevo ve el mismo perfil
+                code, body = req("PUT", "/profile",
+                                 {"x-indax-key": token1,
+                                  "x-indax-base-rev": "0",
+                                  "content-type": "application/json"}, profile)
+                self.assertEqual((code, body["rev"]), (200, 1))
+                code, body = req("POST", "/auth/login", h_json,
+                                 {"username": "alicenube",
+                                  "password": "secreto12345"})
+                self.assertEqual(code, 200)
+                token2 = body["token"]
+                self.assertNotEqual(token1, token2)
+                code, body = req("GET", "/profile", {"x-indax-key": token2})
+                self.assertEqual(body["namespace"], "user:alicenube")
+                self.assertEqual(body["profile"]["accounts"][0]["name"], "Nube A")
+
+                # Logout invalida token2, pero token1 sigue vivo
+                code, _ = req("POST", "/auth/logout",
+                              {"x-indax-key": token2})
+                self.assertEqual(code, 200)
+                code, _ = req("GET", "/profile", {"x-indax-key": token2})
+                self.assertEqual(code, 401)
+                code, _ = req("GET", "/profile", {"x-indax-key": token1})
+                self.assertEqual(code, 200)
+
+                # La clave legacy sigue funcionando en su propio espacio
+                code, body = req("GET", "/profile",
+                                 {"x-indax-key": "clave-legacy"})
+                self.assertEqual((code, body["namespace"], body["rev"]),
+                                 (200, "default", 0))
             finally:
                 proc.terminate()
                 proc.wait(timeout=5)

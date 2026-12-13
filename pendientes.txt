@@ -47,8 +47,13 @@ Pendientes / mejoras futuras
 [ x ] Release v0.1.0 etiquetada: paquetes Tauri reempaquetados con el
       código actual (deb verificado en ubuntu limpio vía Docker) y
       CHANGELOG.md con hashes en el directorio de bundles
-[ ] Sincronización en la nube / cuentas reales con login (por encima
-      del backend local; ver sync-server/README.md)
+[ x ] Cuentas en la nube con login en el propio servidor: registro/
+      login/logout, contraseña scrypt, sesiones por token, rate-limit;
+      conviven con las claves legacy de LAN (verificado A->B en
+      navegador: registro en uno, login y adopción en otro)
+[ ] Alojamiento público gestionado de la sincronización (hoy el
+      servidor lo corres tú en tu LAN/VPS, con HTTPS delante si sale
+      de casa; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web
       (script inyectado que traduce el atajo a una navegación interna
       interceptada por el backend; verificado con xdotool bajo Xvfb)

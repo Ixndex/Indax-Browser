@@ -60,6 +60,30 @@ HTTPS (Caddy, Nginx, Tailscale…) con un certificado real y dar esa URL en
 la NTP. En modo HTTPS la URL configurada en cada dispositivo debe ser
 `https://…`.
 
+### Cuentas en la nube (login)
+
+El mismo servidor acepta **cuentas con usuario+contraseña**, para tener tu
+perfil sincronizando entre dispositivos con credenciales propias (y para
+puedes exponerlo con HTTPS delante sin compartir una clave de perfil):
+
+| Ruta | Descripción |
+|---|---|
+| `POST /auth/register` | `{username, password}` → `{token, namespace: "user:<nombre>"}` (201; 409 si existe; 400 si inválido o contraseña < 8) |
+| `POST /auth/login` | `{username, password}` → nuevo token (401 si falla; rate-limit básico tras 5 fallos) |
+| `POST /auth/logout` | Header `x-indax-key: <token>` → invalida esa sesión |
+
+- Contraseñas con **scrypt + salt** (nunca en claro); sesiones como
+  **SHA-256 del token** en `data/cloud.json` (600). Cada login crea un
+  token nuevo; logout invalida solo ese token.
+- El token se usa como credencial de sync igual que una clave (`x-indax-key`):
+  el servidor lo resuelve primero como sesión y si no, como clave legacy.
+  Las claves de perfil y las cuentas conviven en el mismo servidor.
+- En la NTP: sección **Cuenta en la nube** de la sidebar (usuario,
+  contraseña, Entrar / Crear cuenta / Cerrar sesión). Al entrar se guarda
+  el token en la config de sync de ese dispositivo y se sincroniza.
+- Recuerda: **en HTTP plano esto es solo para tu LAN**. Para Internet,
+  HTTPS delante (arriba) y trata el token como una contraseña.
+
 ## Conectar Indax
 
 En cualquier variante (extensión/Tauri/Electron/WebKitGTK), la NTP → botón

@@ -138,6 +138,16 @@
       <input id="sync-key" type="password" placeholder="Clave de emparejamiento" autocomplete="off" aria-label="Clave de emparejamiento">
       <button id="sync-now" type="button" class="primary-btn">Sincronizar ahora</button>
       <p id="sync-msg" class="portable-msg" hidden></p>
+
+      <div class="field-label">Cuenta en la nube (mismo servidor)</div>
+      <input id="cloud-user" type="text" placeholder="Usuario" autocomplete="username" aria-label="Usuario de la cuenta en la nube">
+      <input id="cloud-pass" type="password" placeholder="Contraseña (mín. 8 caracteres)" autocomplete="current-password" aria-label="Contraseña de la cuenta en la nube">
+      <div class="portable-row">
+        <button id="cloud-login" type="button" class="primary-btn">Entrar</button>
+        <button id="cloud-register" type="button" class="ghost-btn portable-label">Crear cuenta</button>
+      </div>
+      <button id="cloud-logout" type="button" class="ghost-btn" hidden>Cerrar sesión en la nube</button>
+      <p id="cloud-msg" class="portable-msg" hidden></p>
     </section>
 
     <section id="personalize-section" class="sidebar-section">
