@@ -94,12 +94,10 @@ Pendientes / mejoras futuras
 [ x ] Contador del adblocker en la toolbar (escudo con total)
 [ x ] Blur reducido en la NTP (solo buscador/sidebar) y cache de
       favicons; tiempo pausado con pestana oculta
-[ ] macOS arm64 de la v0.1.8 pendiente: GitHub canceló los jobs por
-      falta de capacidad de runners macOS (arm64 y x64 en el 2º run);
-      x64 ya subido a mano desde artefactos del run del tag. Al
-      recuperar capacidad: descargar artefactos del run y subir
-      Indax_0.1.8_aarch64.dmg + *_macos-arm64-portable.zip a la
-      release v0.1.8 y regenerar SHA256SUMS.txt
+[ x ] macOS en v0.1.8/v0.1.9: cancelaciones por capacidad de runners;
+      la v0.2.0 ya está COMPLETA en los tres sistemas (16 assets con
+      etiqueta de OS), así que esas dos releases quedan como históricas
+      (0.1.9: falta solo el par Intel; anotado en sus notas)
 [ ] Puente <=0.1.7 (opcional): subir solo latest.json de la v0.1.8 a una
       release en Indax-Releases para que las 0.1.7 salten solas
       (dist/bridge/latest.json); si no, actualizacion manual una vez

@@ -1,6 +1,6 @@
 # Plan Indax 0.2.0 — dists etiquetadas, updater completo y optimización masiva
 
-Fecha: 2026-12-13 · Estado: EN CURSO
+Fecha: 2026-12-13 · Estado: COMPLETADO (v0.2.0 publicada)
 
 ## Fase 0 — Cerrar la v0.1.9 ya publicada
 - [x] Comprobar runs de CI del tag/main v0.1.9; descargar artefactos de Windows/macOS
@@ -24,7 +24,7 @@ Fecha: 2026-12-13 · Estado: EN CURSO
 - No renombrar assets ya publicados de v0.1.9 (sus URLs ya están en `latest.json` instalados).
 
 ## Fase 2 — Auto-updater funcional Windows/Linux/macOS
-- [ ] Comprobar si existe el secreto `TAURI_SIGNING_PRIVATE_KEY` en GitHub
+- [x] Comprobar si existe el secreto (403: no verificable desde el codespace; sigue pendiente del usuario) `TAURI_SIGNING_PRIVATE_KEY` en GitHub
       (si no, queda documentado: sin secreto la CI no firma Win/macOS y el
       `latest.json` de CI seguirá siendo solo-Linux; el de la release local sí firma).
 - Con secreto: artefactos `.sig` en los 3 SO → `latest.json` con las 4 plataformas.
@@ -48,10 +48,10 @@ Fecha: 2026-12-13 · Estado: EN CURSO
 - [x] Más hosts (GTM, analytics, mgid, propellerads) + contador pestaña→toolbar
 
 ## Fase 4 — Verificación y release 0.2.0
-- [ ] Capturas Xvfb: NTP sin blur excesivo pero profesional, escudo con conteo tras
+- [x] Capturas Xvfb: NTP sin blur excesivo pero profesional, escudo con conteo tras
       cargar la página de prueba, rail/canvas intactos; GTK smoke (adblock + rail).
-- [ ] `make test` (27+) + `cargo test` (4) + `.deb` limpio en Docker ubuntu:24.04.
-- [ ] Bump 0.2.0, build firmado local, `latest.json` con nombres nuevos, commit/tag/push,
+- [x] `make test` (27) + `cargo test` (4) + `.deb` limpio en Docker ubuntu:24.04.
+- [x] Bump 0.2.0, build firmado local, `latest.json` con nombres nuevos, commit/tag/push,
       vigilar CI, subir artefactos restantes a mano si `publish` se salta, SHA final por OS,
       endpoint público verificado.
 
