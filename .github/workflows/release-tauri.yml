@@ -154,6 +154,7 @@ jobs:
             artifacts/**/*.AppImage
             artifacts/**/*.tar.gz
             artifacts/**/*.exe
+            artifacts/**/*.msi
             artifacts/**/*.dmg
             artifacts/**/SHA256SUMS.txt
             latest.json
