@@ -180,6 +180,7 @@
 
   function saveSettings() {
     storeSet(settingsKey(), settings);
+    scheduleAutoSync();
   }
 
   function buildAccentSwatches() {
@@ -284,6 +285,7 @@
   function saveAccounts() {
     storeSet("indax.accounts", accounts);
     storeSet("indax.activeAccountId", activeAccountId);
+    scheduleAutoSync();
   }
 
   function renderAccounts() {
@@ -422,6 +424,7 @@
       })
       .filter(function (a) { return a.id && a.name; });
     if (!clean.length) throw new Error("sin cuentas válidas");
+    applyingRemote = true; // lo que se aplique ahora NO debe re-disparar auto-sync
     accounts = clean;
     for (var i = 0; i < accounts.length; i++) {
       var d = payload.dataByAccount[accounts[i].id] || {};
@@ -438,6 +441,7 @@
     renderAccounts();
     tick();
     loadAccountData(activeAccountId, null);
+    applyingRemote = false;
   }
 
   async function exportProfile() {
@@ -482,6 +486,29 @@
        antes: gana el servidor y se avisa en la UI).
      - Al abrir: solo bajar si procede (pull silencioso). */
   var syncConfig = { url: "", key: "", lastRev: null, lastHash: "" };
+  var syncInFlight = false;
+  var applyingRemote = false;
+  var autoSyncTimer = null;
+
+  /* Auto-sync: tras cualquier cambio local (ajustes, cuentas, accesos,
+     recientes) se programa una sincronización con debounce de 2,5 s.
+     Lo aplicado desde el servidor/importación no se re-dispara (flag). */
+  function scheduleAutoSync() {
+    if (applyingRemote) return;
+    if (!syncConfig.url || !syncConfig.key) return;
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = setTimeout(function () {
+      autoSyncTimer = null;
+      syncNow(true);
+    }, 2500);
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && autoSyncTimer) {
+      clearTimeout(autoSyncTimer);
+      autoSyncTimer = null;
+      syncNow(true); // vaciar la cola antes de salir del dispositivo
+    }
+  });
   var syncUrlInput = document.getElementById("sync-url");
   var syncKeyInput = document.getElementById("sync-key");
   var syncMsgEl = document.getElementById("sync-msg");
@@ -531,6 +558,8 @@
       syncMsg("Escribe la URL y la clave del servidor de sincronización.", true);
       return;
     }
+    if (syncInFlight) return;
+    syncInFlight = true;
     try {
       var res = await fetch(url + "/profile", { headers: { "x-indax-key": key } });
       if (res.status === 401) throw new Error("Clave no válida");
@@ -590,6 +619,8 @@
       syncMsg("Sincronizado: cambios enviados al servidor (rev " + putJson.rev + ").");
     } catch (e) {
       syncMsg("Sincronización fallida: " + (e.message || "error de red"), true);
+    } finally {
+      syncInFlight = false;
     }
   }
 
@@ -661,6 +692,7 @@
     recents.unshift(clean);
     recents = recents.slice(0, 6);
     storeSet(recentsKey(), recents);
+    scheduleAutoSync();
   }
 
   function submitSearch(text) {
@@ -835,6 +867,7 @@
         ev.stopPropagation();
         tiles.splice(i, 1);
         storeSet(tilesKey(), tiles);
+        scheduleAutoSync();
         renderTiles();
       });
       a.appendChild(remove);
@@ -860,6 +893,7 @@
     if (!name || !url) return;
     tiles.push({ name: name.slice(0, 24), url: url });
     storeSet(tilesKey(), tiles);
+    scheduleAutoSync();
     addForm.reset();
     addForm.hidden = true;
     renderTiles();
@@ -1164,7 +1198,17 @@
         }
         syncUrlInput.value = syncConfig.url || "";
         syncKeyInput.value = syncConfig.key || "";
-        if (syncConfig.url && syncConfig.key) syncNow(false);
+        if (syncConfig.url && syncConfig.key) {
+          // Al abrir: bajar cambios del servidor si no hay nada local
+          // pendiente; si quedó algo sin subir de la sesión anterior, subirlo.
+          syncNow(false).then(function () {
+            return buildProfilePayload().then(function (p) {
+              if (syncConfig.lastHash && hashPayload(p) !== syncConfig.lastHash) {
+                scheduleAutoSync();
+              }
+            });
+          }).catch(function () { /* syncNow ya avisa por UI */ });
+        }
       });
     });
   });

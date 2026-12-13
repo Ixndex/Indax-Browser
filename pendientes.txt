@@ -32,6 +32,9 @@ Pendientes / mejoras futuras
 [ x ] Mini-backend local de sincronización (sync-server/: Node sin
       dependencias, LAN + clave, revisiones con control de conflictos;
       verificado A->B entre dos perfiles de navegador distintos)
+[ x ] Auto-sync en la NTP: push con debounce (2,5 s) tras cambios
+      locales y pull al abrir; verificado A->B (rev 1->2 sin pulsar
+      el botón, B aplicó blur=3 de otro dispositivo al reabrir)
 [ ] Sincronización en la nube / cuentas reales con login (por encima
       del backend local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web

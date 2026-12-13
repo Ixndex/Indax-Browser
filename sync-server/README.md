@@ -36,6 +36,10 @@ de cuenta → sección **Mini-backend local**:
      del servidor (mensaje en la propia UI). Sin pérdidas silenciosas.
 3. Al abrir la NTP se comprueba en segundo plano si el servidor tiene una
    revisión más nueva sin cambios locales pendientes y la aplica.
+   Además, cualquier cambio local (ajustes, cuentas, accesos, recientes)
+   se sube **automáticamente** tras 2,5 s sin cambios (debounce) y al
+   ocultar la pestaña; lo recién bajado/importado no se vuelve a subir
+   (protección anti-bucle), y nunca hay dos sincronizaciones a la vez.
 
 La configuración de sincronización (URL, clave, última rev, hash) se guarda
 **aparte** del perfil: no viaja en la exportación ni se sobrescribe al

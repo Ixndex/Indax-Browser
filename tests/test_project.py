@@ -105,7 +105,8 @@ class TestNewTab(unittest.TestCase):
                        "loadAccountData", "switchToAccount",
                        "indax.settings.", "indax.tiles.",
                        "indax-profile", "exportProfile", "bg-file",
-                       "syncNow", "indax.syncConfig"):
+                       "syncNow", "indax.syncConfig",
+                       "scheduleAutoSync", "syncInFlight", "applyingRemote"):
             # las claves por-cuenta se construyen como "indax.settings." + id
             self.assertIn(needle, js)
 
