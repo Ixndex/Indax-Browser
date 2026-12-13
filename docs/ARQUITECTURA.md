@@ -71,7 +71,6 @@ La migración prototipo → fork es incremental: el tema pasa de extensión a
 | `theme/` | Extensión-tema Chromium (generada desde la paleta) |
 | `extensions/indax-newtab/` | Nueva pestaña (buscador, reloj, accesos) |
 | `launcher/` | `indax.sh`: arranque optimizado sobre Chromium/Chrome |
-| `app-electron/` | Indax ligero (Electron): app instalable sin compilar Chromium — ver [ALTERNATIVAS](ALTERNATIVAS.md) |
 | `app-tauri/` | **Alternativa principal ligera**: Tauri (Rust + WebView del SO), release ~6,7 MB, multiplataforma |
 | `app-webkitgtk/` | Variante Linux-first: Python + WebKitGTK del sistema, sin binario que compilar |
 | `sync-server/` | Mini-backend local de sincronización (Node sin dependencias, LAN + clave) |

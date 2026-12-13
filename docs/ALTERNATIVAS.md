@@ -8,41 +8,24 @@ Estas son las alternativas, de más ligera a más completa:
 |---|---|---|---|---|
 | **Chromium del sistema + launcher** (prototipo actual) | 0 MB extra | Ninguno | Chromium completo (el del SO) | Ya hecho: `launcher/indax.sh` |
 | **Tauri** (Rust + WebView del SO) | ~3–10 MB | Minutos (`cargo tauri build`) | WebKitGTK (Linux) / WebView2-Chromium (Windows) / WKWebView-Safari (macOS) | Medio (Rust) |
-| **Electron** ✅ elegida como app ligera | ~180–250 MB | Segundos/minutos (`npm start`, `electron-builder`) | Chromium completo embebido | Bajo (HTML/JS, reutiliza la NTP) |
+| **Electron** (retirado del repo) | ~180–250 MB | Segundos/minutos (`npm start`, `electron-builder`) | Chromium completo embebido | Bajo (HTML/JS, reutiliza la NTP) |
 | **CEF** (Chromium Embedded Framework) | ~200 MB | Minutos-horas la 1ª vez | Chromium completo embebido | Alto (C++/Rust FFI) |
 | **Fork de Chromium** (`scripts/build.sh`) | ~150 MB el binario | Horas, máquina grande | Chromium podado a medida | Muy alto (parches por versión) |
 
-## Por qué Electron como alternativa ligera principal
+## Electron (retirado)
 
-- **Cero compilación de Chromium**: descargas un runtime probado y acoplas tu app.
-- **La NTP y la paleta se reutilizan tal cual** (sin reescribir UI).
-- **Compatibilidad total**: es Chromium de verdad en cada pestaña; las webs
-  funcionan igual que en Chrome. Instala como producto propio (AppImage/.deb/.exe/.dmg).
-- **Coste**: el instalador pesa (~200 MB) y cada pestaña es un proceso, como
-  en Chrome. No es un navegador «mini» en RAM, es un navegador **ligero de producir**.
-
-Si algún día el peso de instalación importa más que la compatibilidad
-(p. ej. app para equipos viejos o Linux embebido), el siguiente paso natural
-es **Tauri**: mismo frontend HTML, backend Rust, binario de unos pocos MB…
-pero en Linux/macOS el motor pasa a ser el del sistema (WebKit), y algunas
-webs modernas se rompen o se comportan distinto. Decisión consciente, no gratis.
-
-## Indax Electron (`app-electron/`)
-
-```bash
-cd app-electron
-npm install     # descarga Electron + electron-builder (~minutos, una vez)
-npm start       # sincroniza assets y arranca Indax
-npm run dist    # instaladores: AppImage/.deb (Linux), NSIS (Windows), DMG (macOS)
-```
-
-Arquitectura: ventana con toolbar HTML propia (pestañas + omnibox) sobre una
-`WebContentsView` por pestaña. Atajos: `Ctrl+T`, `Ctrl+W`, `Ctrl+L`, `Ctrl+R`.
-Seguridad: `contextIsolation` + `sandbox` en todas las vistas, `nodeIntegration`
-desactivado, permisos (cámara/micrófono/geo) denegados por defecto.
+La variante Electron (`app-electron/`) se construyó y verificó primero
+(app instalable con Chromium embebido, ~200 MB, pestañas reales), pero al
+quedar **Tauri** como alternativa principal —mismo frontend reutilizado,
+binario de 6,7 MB— se **retiró del repo para simplificar el mantenimiento**:
+un solo frontend compartido (la NTP) y dos shells ligeras (Tauri
+multiplataforma y WebKitGTK para Linux). Su toolbar HTML/CSS vive ahora
+como fuente propia en `app-tauri/frontend/`. El código retirado sigue en
+el historial de git (`git log --all -- app-electron/`) por si hay que
+recuperarlo.
 
 El fork de Chromium (`docs/BUILD.md`) sigue siendo el camino «Indax nativo»
-a largo plazo: esta app Electron es el producto instalable mientras tanto.
+a largo plazo.
 
 ## Decisión implementada: Tauri (ligera, rápida, multiplataforma)
 
@@ -56,8 +39,9 @@ principal pasó a ser **Tauri** en `app-tauri/`:
   frente a ~200 MB de un instalador Electron. Verificado arrancando y
   navegando (example.com desde el omnibox) bajo Xvfb.
 - **Instaladores generados** con `npm run build` en `app-tauri/`: `.deb`
-  de 2,30 MiB (dependencias: `libwebkit2gtk-4.1-0`, `libgtk-3-0`), `.rpm`
-  y pacman de 2,30 MiB, y AppImage de 77 MiB verificada arrancando.
+  de ~2,3 MiB (dependencias: `libwebkit2gtk-4.1-0`, `libgtk-3-0`;
+  verificado instalando en un `ubuntu:24.04` limpio vía Docker), `.rpm`
+  y pacman de ~2,3 MiB, y AppImage de 77 MiB verificada arrancando.
 - Pestañas = webviews hijas de la ventana (`Window::add_child`, feature
   `unstable` de Tauri 2), toolbar HTML reutilizada y NTP compartida
   (sincronizada con `app-tauri/scripts/sync.mjs`).

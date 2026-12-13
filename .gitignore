@@ -13,11 +13,8 @@ __pycache__/
 .DS_Store
 *.profdata
 
-# Electron (app-electron): dependencias y assets sincronizados/generados
+# Dependencias JS (npm)
 node_modules/
-app-electron/newtab-resources/
-app-electron/indax.css
-app-electron/build/
 
 # Mini-backend de sincronización: almacén y clave locales (datos privados)
 sync-server/data/
@@ -28,5 +25,3 @@ app-tauri/src-tauri/gen/
 app-tauri/src-tauri/icons/icon.png
 app-tauri/frontend/newtab/
 app-tauri/frontend/indax.css
-app-tauri/frontend/toolbar.html
-app-tauri/frontend/toolbar.css

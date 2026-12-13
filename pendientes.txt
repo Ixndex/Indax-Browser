@@ -58,8 +58,9 @@ Pendientes / mejoras futuras
       (`cd app-tauri && npm run build`)
 [ x ] Probar el .deb en una distro limpia: verificado en ubuntu:24.04
       vía Docker (instala, ldd resuelve todo, .desktop presente)
-[ ] Probar la AppImage fuera de este entorno (sin FUSE en el
-      contenedor de prueba; aquí arranca con extract-and-run)
+[ x ] Probar la AppImage fuera de este entorno: extraída bien en
+      contenedor limpio (ubuntu:24.04) y arrancando aquí con
+      --appimage-extract-and-run; el .deb, instalado en limpio
 [ x ] Paquete .desktop e instalación sencilla para app-webkitgtk
       (app-webkitgtk/install.sh genera el .desktop en tu menú)
 [ ] Sugerencias de búsqueda del motor elegido (hoy salen de la
@@ -70,5 +71,7 @@ Pendientes / mejoras futuras
 [ ] Streaming con DRM (Widevine) en WebKitGTK/Tauri-Linux: limitado
     por el motor; en Windows WebView2 lo cubre el sistema
 [ ] Vigilar Servo (0.9.x) y Ladybird (alpha) como motores futuros
-[ ] Decidir si Electron se mantiene o se retira como variante
+[ x ] Electron retirado del repo para simplificar (Tauri lo sustituye
+      en todo; su toolbar quedó como fuente propia en app-tauri/frontend
+      y el código sigue en el historial de git)
 [ ] Fork completo de Chromium (build.sh): máquina grande pendiente

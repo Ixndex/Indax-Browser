@@ -178,33 +178,20 @@ class TestLauncher(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0)
 
 
-class TestElectronApp(unittest.TestCase):
-    """La alternativa ligera: estructura Electron sin compilar Chromium."""
+class TestTauriFrontendSources(unittest.TestCase):
+    """La toolbar es fuente propia de Tauri desde que Electron se retiró."""
 
-    BASE = ROOT / "app-electron"
+    def test_toolbar_sources_in_tauri_frontend(self):
+        base = ROOT / "app-tauri/frontend"
+        for f in ("toolbar.html", "toolbar.css", "toolbar.js"):
+            self.assertTrue((base / f).exists(), f)
+        sync = (ROOT / "app-tauri/scripts/sync.mjs").read_text()
+        self.assertNotIn("app-electron", sync)
 
-    def test_files_exist(self):
-        for f in ("package.json", "main.js", "preload.js", "toolbar.html",
-                  "toolbar.css", "toolbar.js", "scripts/sync-assets.js"):
-            self.assertTrue((self.BASE / f).exists(), f)
-
-    def test_package_json(self):
-        pkg = load_json("app-electron", "package.json")
-        self.assertEqual(pkg["main"], "main.js")
-        self.assertIn("electron", json.dumps(pkg.get("build", {})) + json.dumps(pkg))
-        self.assertIn("start", pkg["scripts"])
-
-    def test_main_uses_views_and_hardening(self):
-        main = (self.BASE / "main.js").read_text()
-        self.assertIn("WebContentsView", main)
-        self.assertIn("contextIsolation: true", main)
-        self.assertIn("sandbox: true", main)
-        self.assertIn("newtab", main)
-
-    def test_preload_bridge_only(self):
-        preload = (self.BASE / "preload.js").read_text()
-        self.assertIn("contextBridge.exposeInMainWorld", preload)
-        self.assertNotIn("require(\"fs\")", preload)
+    def test_electron_retired(self):
+        self.assertFalse(
+            (ROOT / "app-electron").exists(),
+            "Electron se retiró: Tauri/WebKitGTK son las variantes ligeras")
 
 
 class TestSyncServer(unittest.TestCase):

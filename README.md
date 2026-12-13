@@ -46,17 +46,12 @@ directos editables), los **flags de optimización** del perfil elegido y un
 
 Para elegir otro binario: `INDAX_BROWSER_BIN=/ruta/a/chrome ./launcher/indax.sh`.
 
-## Alternativa ligera — Indax Electron (sin compilar Chromium)
+## Variantes ligeras (sin compilar Chromium)
 
-App instalable con motor Chromium **sin** construir Chromium entero:
-reutiliza la nueva pestaña y la paleta de este repo. Build en segundos.
-
-```bash
-cd app-electron
-npm install
-npm start          # arranca Indax (pestañas, omnibox, atajos Ctrl+T/W/L/R)
-npm run dist       # instaladores AppImage/.deb · NSIS (Windows) · DMG (macOS)
-```
+- **Tauri** (principal, multiplataforma): siguiente sección.
+- **WebKitGTK** (Linux-first): `./app-webkitgtk/run.sh`.
+- **Electron**: retirado del repo para simplificar (Tauri lo sustituye en
+  todo, con binario 30× más ligero); el código sigue en el historial git.
 
 Comparativa completa de alternativas (CEF, Servo, Ladybird, fork…):
 [docs/ALTERNATIVAS.md](docs/ALTERNATIVAS.md).
