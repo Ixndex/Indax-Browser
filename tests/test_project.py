@@ -593,7 +593,10 @@ class TestTauriApp(unittest.TestCase):
                        "get_accounts", "set_active_account",
                        "__indaxApplyAccount", "load_ui_state",
                        "last_emit_key", "adcount", "adblock_blocked",
-                       "sweepRoot", "ScaleFactorChanged", "lastReported"):
+                       "sweepRoot", "ScaleFactorChanged", "lastReported",
+                       "new_incognito_tab", "open_settings_tab",
+                       "open_history_tab", "__indaxShowHistory",
+                       "AX_TOR_PROXY", "global_history"):
             self.assertIn(needle, main_rs)
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("canGoBack", toolbar_js)

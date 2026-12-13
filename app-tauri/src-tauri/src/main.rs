@@ -297,6 +297,15 @@ struct TabOut {
     loading: bool,
     active: bool,
     discarded: bool, // sin webview (memoria liberada); se recrea al activarla
+    incognito: bool, // datos efímeros; no entra en el historial global
+}
+
+/// Entrada del historial global (todas las pestañas, persistido en disco).
+#[derive(Clone, Serialize, serde::Deserialize)]
+struct HistoryEntry {
+    url: String,
+    title: String,
+    ts: u64, // epoch secs
 }
 
 #[derive(Clone, Serialize)]
@@ -315,6 +324,7 @@ struct NavOut {
     ram_web_mb: u64,
     discarded_count: u64,
     adblock_blocked: u64, // anuncios/trackers bloqueados (todas las pestañas)
+    is_maximized: bool, // para que el botón dibuje ▢/❏ según el estado real
 }
 
 #[derive(Clone, Serialize)]
@@ -418,6 +428,11 @@ struct Inner {
     ad_counts: HashMap<String, u64>, // bloqueos reportados por pestaña
     last_emit_key: String, // deduplicar emit_state (CPU en Windows)
     ui_path: Option<std::path::PathBuf>,
+    global_history: Vec<HistoryEntry>, // más reciente primero (máx. 500)
+    history_path: Option<std::path::PathBuf>,
+    history_saved_at: std::time::Instant,
+    pending_sidebar: String, // "", "personalize" | "history": al cargar la NTP
+    incognito_dirs: HashMap<String, std::path::PathBuf>, // tab id -> tmp dir
     ram_cache: (std::time::Instant, u64, u64), // (cuándo, main MB, web MB)
     active: Option<String>,
     counter: u64,
@@ -449,6 +464,11 @@ impl Default for Inner {
             ad_counts: HashMap::new(),
             last_emit_key: String::new(),
             ui_path: None,
+            global_history: Vec::new(),
+            history_path: None,
+            history_saved_at: std::time::Instant::now(),
+            pending_sidebar: String::new(),
+            incognito_dirs: HashMap::new(),
             ram_cache: (stale, 0, 0),
             active: None,
             counter: 0,
@@ -514,6 +534,18 @@ fn load_ui_state(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut inner = state.0.lock().expect("lock estado");
     inner.ui_path = path.clone();
+    // Historial global: independiente de que exista el estado de UI.
+    inner.history_path = path
+        .as_ref()
+        .map(|p| p.with_file_name("indax-history.json"));
+    if let Some(hp) = inner.history_path.clone() {
+        if let Ok(raw) = std::fs::read_to_string(&hp) {
+            if let Ok(mut entries) = serde_json::from_str::<Vec<HistoryEntry>>(&raw) {
+                entries.truncate(500);
+                inner.global_history = entries;
+            }
+        }
+    }
     let Some(path) = path else { return };
     let Ok(raw) = std::fs::read_to_string(&path) else {
         return;
@@ -683,8 +715,9 @@ fn parse_js_string(res: &str) -> String {
 
 /* ---------------- estado / eventos hacia la toolbar ---------------- */
 
-/* ---------------- medición de RAM (Linux /proc; en otros SO da 0) ---------------- */
+/* ---------------- medición de RAM (Linux /proc, Windows API, macOS ps) ---------------- */
 
+#[cfg(target_os = "linux")]
 fn read_rss_kb(pid: u32) -> u64 {
     std::fs::read_to_string(format!("/proc/{pid}/status"))
         .ok()
@@ -697,46 +730,151 @@ fn read_rss_kb(pid: u32) -> u64 {
         .unwrap_or(0)
 }
 
+#[cfg(target_os = "macos")]
+fn read_rss_kb(pid: u32) -> u64 {
+    std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &pid.to_string()])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
+#[cfg(windows)]
+fn read_rss_kb(pid: u32) -> u64 {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
+    unsafe {
+        let Ok(handle) = OpenProcess(
+            PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
+            false,
+            pid,
+        ) else {
+            return 0;
+        };
+        let mut counters = PROCESS_MEMORY_COUNTERS {
+            cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
+        let ok = K32GetProcessMemoryInfo(handle, &mut counters, counters.cb);
+        let _ = CloseHandle(handle);
+        if ok.as_bool() {
+            (counters.WorkingSetSize / 1024) as u64
+        } else {
+            0
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+fn read_rss_kb(_pid: u32) -> u64 {
+    0
+}
+
+/// PIDs hijos directos de `pid` según el SO.
+fn child_pids(pid: u32) -> Vec<u32> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut out = Vec::new();
+        if let Ok(entries) = std::fs::read_dir("/proc") {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let Some(cpid) = name.to_str().and_then(|s| s.parse::<u32>().ok()) else {
+                    continue;
+                };
+                if cpid == pid {
+                    continue;
+                }
+                // /proc/<pid>/stat: tras el comm entre paréntesis vienen
+                // estado (índice 0) y ppid (índice 1).
+                let Ok(stat) = std::fs::read_to_string(format!("/proc/{cpid}/stat")) else {
+                    continue;
+                };
+                let Some(close) = stat.rfind(')') else { continue };
+                let mut fields = stat[close + 1..].split_whitespace();
+                let _state = fields.next();
+                if fields.next().and_then(|v| v.parse::<u32>().ok()) == Some(pid) {
+                    out.push(cpid);
+                }
+            }
+        }
+        out
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("pgrep")
+            .args(["-P", &pid.to_string()])
+            .output()
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .split_whitespace()
+                    .filter_map(|s| s.parse::<u32>().ok())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        };
+        let mut out = Vec::new();
+        unsafe {
+            let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+                return out;
+            };
+            let mut entry = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            if Process32FirstW(snap, &mut entry).is_ok() {
+                loop {
+                    if entry.th32ParentProcessID == pid && entry.th32ProcessID != pid {
+                        out.push(entry.th32ProcessID);
+                    }
+                    if Process32NextW(snap, &mut entry).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snap);
+        }
+        out
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        let _ = pid;
+        Vec::new()
+    }
+}
+
 /// (main MB, web MB): proceso principal + hijos directos (WebKitWebProcess /
-/// NetworkProcess cuelgan del binario). Cacheado 15 s: snapshot se llama en
-/// cada evento de carga. La atribución exacta por pestaña no existe en
-/// WebKitGTK (procesos compartidos posibles): esto es el total de la app.
+/// NetworkProcess en Linux, msedgewebview2 en Windows, WebKit en macOS).
+/// Cacheado 15 s: snapshot se llama en cada evento de carga. La atribución
+/// exacta por pestaña no existe (procesos web compartidos): es el total.
 fn memory_totals(inner: &mut Inner) -> (u64, u64) {
-    if inner.ram_cache.0.elapsed() < std::time::Duration::from_secs(15) {
+    // Un (0,0) cacheado es "aún sin medir" (arranque): no servirlo.
+    if inner.ram_cache.0.elapsed() < std::time::Duration::from_secs(15)
+        && (inner.ram_cache.1 > 0 || inner.ram_cache.2 > 0)
+    {
         return (inner.ram_cache.1, inner.ram_cache.2);
     }
     let self_pid = std::process::id();
     let main_kb = read_rss_kb(self_pid);
-    let mut web_kb = 0u64;
-    if let Ok(entries) = std::fs::read_dir("/proc") {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let Some(pid) = name.to_str().and_then(|s| s.parse::<u32>().ok()) else {
-                continue;
-            };
-            if pid == self_pid {
-                continue;
-            }
-            // /proc/<pid>/stat: tras el comm entre paréntesis vienen
-            // estado (índice 0) y ppid (índice 1).
-            let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-                continue;
-            };
-            let Some(close) = stat.rfind(')') else { continue };
-            let mut fields = stat[close + 1..].split_whitespace();
-            let _state = fields.next();
-            let ppid: u32 = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-            if ppid == self_pid {
-                web_kb += read_rss_kb(pid);
-            }
-        }
-    }
+    let web_kb: u64 = child_pids(self_pid).iter().map(|p| read_rss_kb(*p)).sum();
     let totals = (main_kb / 1024, web_kb / 1024);
     inner.ram_cache = (std::time::Instant::now(), totals.0, totals.1);
     totals
 }
 
 fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
+    let is_maximized = app
+        .get_window("main")
+        .map(|w| w.is_maximized().unwrap_or(false))
+        .unwrap_or(false);
     let state = app.state::<AppState>();
     let mut inner = state.0.lock().expect("lock estado");
     let focus = if consume_focus {
@@ -791,6 +929,7 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             ram_web_mb: ram_web,
             discarded_count,
             adblock_blocked,
+            is_maximized,
             update_state: update_state.clone(),
             update_version: update_version.clone(),
             update_pct,
@@ -806,6 +945,7 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             ram_web_mb: ram_web,
             discarded_count,
             adblock_blocked,
+            is_maximized,
             update_state,
             update_version,
             update_pct,
@@ -869,11 +1009,73 @@ fn apply_layout(app: &AppHandle) {
     }
 }
 
+fn now_epoch() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn persist_history(inner: &mut Inner) {
+    let Some(path) = inner.history_path.clone() else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(text) = serde_json::to_string(&inner.global_history) {
+        let _ = std::fs::write(&path, text);
+        inner.history_saved_at = std::time::Instant::now();
+    }
+}
+
 fn record_navigation(app: &AppHandle, id: &str, url: &str) {
+    let mut save = false;
+    {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        if let Some(hist) = inner.histories.get_mut(id) {
+            hist.record(url);
+        }
+        // Historial global (para el botón 🕘): sin incógnito, sin NTP y
+        // sin comandos internos; deduplicado con la entrada más reciente.
+        let incognito = inner.infos.get(id).map(|t| t.incognito).unwrap_or(false);
+        if !incognito && !url.starts_with("indax.internal") && !is_ntp_url(url) {
+            let dup = inner
+                .global_history
+                .first()
+                .map(|e| e.url == url)
+                .unwrap_or(false);
+            if !dup {
+                inner.global_history.insert(
+                    0,
+                    HistoryEntry {
+                        url: url.to_string(),
+                        title: title_for_url(url),
+                        ts: now_epoch(),
+                    },
+                );
+                inner.global_history.truncate(500);
+            }
+            if inner.history_saved_at.elapsed() >= std::time::Duration::from_secs(5) {
+                save = true;
+            }
+        }
+    }
+    if save {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        persist_history(&mut inner);
+    }
+}
+
+/// Actualiza el título de la entrada más reciente con esa URL (al cargar).
+fn update_history_title(app: &AppHandle, url: &str, title: &str) {
+    if title.is_empty() {
+        return;
+    }
     let state = app.state::<AppState>();
     let mut inner = state.0.lock().expect("lock estado");
-    if let Some(hist) = inner.histories.get_mut(id) {
-        hist.record(url);
+    if let Some(e) = inner.global_history.iter_mut().find(|e| e.url == url) {
+        e.title = title.to_string();
     }
 }
 
@@ -892,6 +1094,7 @@ fn spawn_webview(
     window: &tauri::Window,
     id: &str,
     url: &Url,
+    incognito: bool,
 ) -> Result<Webview, String> {
     let (pos, size) = content_bounds(app);
     let app_nav = app.clone();
@@ -904,11 +1107,14 @@ fn spawn_webview(
         inner.adblock
     };
     let page_script = format!(
-        "var __INDAX_ADBLOCK__ = {};\n{}\n{}",
-        adblock_on, SHORTCUT_SCRIPT, ADBLOCK_SCRIPT
+        "var __INDAX_ADBLOCK__ = {};\n{}{}\n{}",
+        adblock_on,
+        if incognito { "var __INDAXA_INCOGNITO__ = true;\n" } else { "" },
+        SHORTCUT_SCRIPT,
+        ADBLOCK_SCRIPT
     );
 
-    let builder = WebviewBuilder::new(id, WebviewUrl::External(url.clone()))
+    let mut builder = WebviewBuilder::new(id, WebviewUrl::External(url.clone()))
         .initialization_script(&page_script)
         .on_navigation(move |new_url: &Url| {
             // Comandos internos desde el script de atajos (Ctrl+T/W/L en la página).
@@ -1000,7 +1206,7 @@ fn spawn_webview(
                     std::thread::sleep(std::time::Duration::from_millis(30));
                     match path.as_str() {
                         "/cmd/newtab" => {
-                            let _ = create_tab(&app_cmd, None);
+                            let _ = create_tab(&app_cmd, None, false);
                         }
                         "/cmd/closetab" => close_tab_inner(&app_cmd, &id_cmd),
                         "/cmd/nexttab" => cycle_tab(&app_cmd, true),
@@ -1083,25 +1289,71 @@ fn spawn_webview(
                 ));
             }
 
-            // Cuenta activa del rail: la NTP la aplica al cargar (y al
-            // cambiarla con un clic en el rail, vía __indaxApplyAccount).
+            // Al cargar la NTP: sincronizar cuentas (lista completa del
+            // backend, para que las creadas en otra pestaña/arranque
+            // existan aquí), aplicar la activa y atender pendientes
+            // de los botones de ajustes/historial de la toolbar.
             if matches!(payload.event(), PageLoadEvent::Finished) && is_ntp_url(&u) {
-                let active = {
+                let (accounts_json, active_json, pending, history_json) = {
                     let state = app_load.state::<AppState>();
                     let inner = state.0.lock().expect("lock estado");
-                    inner
+                    let all = serde_json::to_string(&accounts_out(&inner)).unwrap_or_default();
+                    let act = inner
                         .accounts
                         .iter()
                         .find(|a| a.id == inner.active_account)
-                        .cloned()
+                        .cloned();
+                    let act_js = act
+                        .as_ref()
+                        .map(|a| serde_json::to_string(a).unwrap_or_default())
+                        .unwrap_or_default();
+                    let pend = inner.pending_sidebar.clone();
+                    let hist = if pend == "history" {
+                        serde_json::to_string(&inner.global_history).unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
+                    (all, act_js, pend, hist)
                 };
-                if let Some(acc) = active {
-                    if let Ok(name_js) = serde_json::to_string(&acc) {
-                        let _ = webview.eval(&format!(
-                            "window.__indaxApplyAccount && window.__indaxApplyAccount({})",
-                            name_js
-                        ));
-                    }
+                {
+                    let state = app_load.state::<AppState>();
+                    let mut inner = state.0.lock().expect("lock estado");
+                    inner.pending_sidebar.clear();
+                }
+                let mut script = String::new();
+                if !accounts_json.is_empty() {
+                    script.push_str(&format!(
+                        "window.__indaxSyncAccounts && window.__indaxSyncAccounts({});",
+                        accounts_json
+                    ));
+                }
+                if !active_json.is_empty() {
+                    script.push_str(&format!(
+                        "window.__indaxApplyAccount && window.__indaxApplyAccount({});",
+                        active_json
+                    ));
+                }
+                if pending == "personalize" {
+                    script.push_str(
+                        "window.__indaxOpenSettings && window.__indaxOpenSettings();",
+                    );
+                } else if pending == "history" && !history_json.is_empty() {
+                    let incog = {
+                        let state = app_load.state::<AppState>();
+                        let inner = state.0.lock().expect("lock estado");
+                        inner
+                            .infos
+                            .get(&id_load)
+                            .map(|t| t.incognito)
+                            .unwrap_or(false)
+                    };
+                    script.push_str(&format!(
+                        "window.__indaxShowHistory && window.__indaxShowHistory({}, {});",
+                        history_json, incog
+                    ));
+                }
+                if !script.is_empty() {
+                    let _ = webview.eval(&script);
                 }
             }
 
@@ -1109,8 +1361,12 @@ fn spawn_webview(
             if matches!(payload.event(), PageLoadEvent::Finished) && !is_ntp_url(&u) {
                 let app_title = app_load.clone();
                 let id_title = id_load.clone();
+                let url_hist = u.clone();
                 let _ = webview.eval_with_callback("document.title", move |res: String| {
                     let title = parse_js_string(&res);
+                    if !title.is_empty() {
+                        update_history_title(&app_title, &url_hist, &title);
+                    }
                     update_tab(&app_title, &id_title, |t| {
                         if !title.is_empty() {
                             t.title = title;
@@ -1122,12 +1378,38 @@ fn spawn_webview(
             }
         });
 
+    if incognito {
+        // Datos efímeros en un directorio temporal propio (se borra al
+        // cerrar la pestaña): cookies/localStorage no persisten.
+        let dir = std::env::temp_dir()
+            .join(format!("indax-incognito-{}-{}", std::process::id(), id));
+        let _ = std::fs::create_dir_all(&dir);
+        {
+            let state = app.state::<AppState>();
+            let mut inner = state.0.lock().expect("lock estado");
+            inner.incognito_dirs.insert(id.to_string(), dir.clone());
+        }
+        builder = builder.data_directory(dir);
+        // TOR opcional (ver docs/INCOGNITO-TOR.md): si hay proxy SOCKS
+        // configurado, las pestañas incógnito salen por él (WebView2
+        // honra --proxy-server; otros motores lo ignoran de momento).
+        if let Ok(proxy) = std::env::var(concat!("IND", "AX_TOR_PROXY")) {
+            let proxy = proxy.trim();
+            if !proxy.is_empty() {
+                builder = builder.additional_browser_args(&format!(
+                    "--proxy-server={} --proxy-bypass-list=localhost;127.0.0.1",
+                    proxy
+                ));
+            }
+        }
+    }
+
     window
         .add_child(builder, pos, size)
         .map_err(|e| e.to_string())
 }
 
-fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String> {
+fn create_tab(app: &AppHandle, target: Option<String>, incognito: bool) -> Result<String, String> {
     // add_child vive en la Window plana (tras el feature `unstable`).
     let window = app
         .get_window("main")
@@ -1143,7 +1425,7 @@ fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String>
         None | Some("") => ntp_url(app),
         Some(v) => navigable(app, v),
     };
-    let view = spawn_webview(app, &window, &id, &url)?;
+    let view = spawn_webview(app, &window, &id, &url, incognito)?;
 
     {
         let state = app.state::<AppState>();
@@ -1158,6 +1440,7 @@ fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String>
                 loading: true,
                 active: true,
                 discarded: false,
+                incognito,
             },
         );
         inner
@@ -1242,7 +1525,7 @@ fn schedule_load_watchdog(app: &AppHandle, id: &str) {
 }
 
 fn close_tab_inner(app: &AppHandle, id: &str) {
-    let removed_view = {
+    let (removed_view, incognito_dir) = {
         let state = app.state::<AppState>();
         let mut inner = state.0.lock().expect("lock estado");
         let was_active = inner.active.as_deref() == Some(id);
@@ -1265,10 +1548,23 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
                 None => inner.tab_order.first().cloned(),
             };
         }
-        view
+        let dir = inner.incognito_dirs.remove(id);
+        (view, dir)
     };
     if let Some(view) = removed_view {
         let _ = view.close();
+    }
+    if let Some(dir) = incognito_dir {
+        // El proceso web puede tardar un instante en soltar los ficheros:
+        // reintentar en segundo plano en vez de fallar en silencio.
+        std::thread::spawn(move || {
+            for _ in 0..20 {
+                if std::fs::remove_dir_all(&dir).is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        });
     }
     // Nunca dejar la ventana sin pestaña.
     let needs_new = {
@@ -1277,7 +1573,7 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
         empty
     };
     if needs_new {
-        let _ = create_tab(app, None);
+        let _ = create_tab(app, None, false);
         return;
     }
     apply_layout(app);
@@ -1368,7 +1664,7 @@ fn active_view(app: &AppHandle) -> Option<Webview> {
 
 #[tauri::command]
 fn new_tab(app: AppHandle, url: Option<String>) -> Result<String, String> {
-    create_tab(&app, url)
+    create_tab(&app, url, false)
 }
 
 #[tauri::command]
@@ -1392,19 +1688,20 @@ fn close_active_tab(app: AppHandle) {
 fn switch_to(app: AppHandle, id: String) {
     // Pestaña descartada (sin memoria): recrear su webview con su URL
     // (el historial de navegación de Rust se conserva).
-    let discarded_url: Option<Url> = {
+    let discarded_url: Option<(Url, bool)> = {
         let state = app.state::<AppState>();
         let inner = state.0.lock().expect("lock estado");
         match inner.infos.get(&id) {
-            Some(info) if info.discarded => {
-                Some(Url::parse(&info.url).unwrap_or_else(|_| ntp_url(&app)))
-            }
+            Some(info) if info.discarded => Some((
+                Url::parse(&info.url).unwrap_or_else(|_| ntp_url(&app)),
+                info.incognito,
+            )),
             _ => None,
         }
     };
-    if let Some(url) = discarded_url {
+    if let Some((url, incognito)) = discarded_url {
         if let Some(window) = app.get_window("main") {
-            if let Ok(view) = spawn_webview(&app, &window, &id, &url) {
+            if let Ok(view) = spawn_webview(&app, &window, &id, &url, incognito) {
                 {
                     let state = app.state::<AppState>();
                     let mut inner = state.0.lock().expect("lock estado");
@@ -1474,12 +1771,16 @@ fn win_minimize(app: AppHandle) -> Result<(), String> {
 fn win_toggle_maximize(app: AppHandle) -> Result<(), String> {
     let win = app.get_window("main").ok_or("sin ventana")?;
     // Window no expone toggle_maximize (es de la API JS): alternar manual.
-    if win.is_maximized().unwrap_or(false) {
+    let result = if win.is_maximized().unwrap_or(false) {
         win.unmaximize()
     } else {
         win.maximize()
     }
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string());
+    if result.is_ok() {
+        emit_state(&app); // la toolbar repinta ▢/❏ según isMaximized
+    }
+    result
 }
 
 #[tauri::command]
@@ -1491,7 +1792,11 @@ fn win_close(app: AppHandle) -> Result<(), String> {
 fn toggle_fullscreen_inner(app: &AppHandle) -> Result<(), String> {
     let win = app.get_window("main").ok_or("sin ventana")?;
     let cur = win.is_fullscreen().unwrap_or(false);
-    win.set_fullscreen(!cur).map_err(|e| e.to_string())
+    let result = win.set_fullscreen(!cur).map_err(|e| e.to_string());
+    if result.is_ok() {
+        emit_state(app);
+    }
+    result
 }
 
 #[tauri::command]
@@ -1561,6 +1866,95 @@ fn reload_tab(app: AppHandle) {
 #[tauri::command]
 fn get_state(app: AppHandle) -> StateOut {
     snapshot(&app, true) // el poll JS consume la petición de foco
+}
+
+#[tauri::command]
+fn new_incognito_tab(app: AppHandle) -> Result<String, String> {
+    create_tab(&app, None, true)
+}
+
+/// Abre la NTP (creándola si hace falta) y ejecuta una acción pendiente
+/// en ella al cargar: ajustes ("personalize") o historial ("history").
+fn open_ntp_special(app: &AppHandle, kind: &str) -> Result<(), String> {
+    let ntp_id: Option<String> = {
+        let state = app.state::<AppState>();
+        let inner = state.0.lock().expect("lock estado");
+        // Preferir la activa si es NTP; si no, la primera en orden.
+        let active_is_ntp = inner
+            .active
+            .as_ref()
+            .and_then(|id| inner.infos.get(id))
+            .map(|t| is_ntp_url(&t.url))
+            .unwrap_or(false);
+        if active_is_ntp {
+            inner.active.clone()
+        } else {
+            inner
+                .tab_order
+                .iter()
+                .find(|id| {
+                    inner
+                        .infos
+                        .get(*id)
+                        .map(|t| is_ntp_url(&t.url))
+                        .unwrap_or(false)
+                })
+                .cloned()
+        }
+    };
+    match ntp_id {
+        Some(id) => {
+            switch_to(app.clone(), id.clone());
+            let script = if kind == "history" {
+                let (hist, incog) = {
+                    let state = app.state::<AppState>();
+                    let inner = state.0.lock().expect("lock estado");
+                    (
+                        serde_json::to_string(&inner.global_history).unwrap_or_default(),
+                        inner
+                            .infos
+                            .get(&id)
+                            .map(|t| t.incognito)
+                            .unwrap_or(false),
+                    )
+                };
+                format!(
+                    "window.__indaxShowHistory && window.__indaxShowHistory({}, {})",
+                    hist, incog
+                )
+            } else {
+                "window.__indaxOpenSettings && window.__indaxOpenSettings()".to_string()
+            };
+            let state = app.state::<AppState>();
+            let view = {
+                let inner = state.0.lock().expect("lock estado");
+                inner.views.get(&id).cloned()
+            };
+            if let Some(view) = view {
+                let _ = view.eval(&script);
+            }
+            Ok(())
+        }
+        None => {
+            {
+                let state = app.state::<AppState>();
+                let mut inner = state.0.lock().expect("lock estado");
+                inner.pending_sidebar = kind.to_string();
+            }
+            create_tab(app, None, false)?;
+            Ok(())
+        }
+    }
+}
+
+#[tauri::command]
+fn open_settings_tab(app: AppHandle) -> Result<(), String> {
+    open_ntp_special(&app, "personalize")
+}
+
+#[tauri::command]
+fn open_history_tab(app: AppHandle) -> Result<(), String> {
+    open_ntp_special(&app, "history")
 }
 
 #[tauri::command]
@@ -1746,7 +2140,10 @@ fn main() {
             win_close,
             win_toggle_fullscreen,
             get_accounts,
-            set_active_account
+            set_active_account,
+            new_incognito_tab,
+            open_settings_tab,
+            open_history_tab
         ])
         .setup(|app| {
             load_ui_state(app.handle());
@@ -1762,10 +2159,15 @@ fn main() {
                         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
                     ) {
                         apply_layout(&h);
+                        // Al maximizar, el WM asienta el estado DESPUÉS de
+                        // nuestra llamada: este emit (ya con isMaximized
+                        // correcto) es el que repinta ▢/❏. La dedup de
+                        // emit_state evita spam durante arrastres.
+                        emit_state(&h);
                     }
                 });
             }
-            create_tab(&handle, None)?;
+            create_tab(&handle, None, false)?;
             spawn_discard_watchdog(handle.clone());
             // Chequeo de actualización a los pocos segundos de abrir (que
             // no compita con el arranque): si hay versión nueva se instala

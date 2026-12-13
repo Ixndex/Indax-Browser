@@ -19,6 +19,7 @@ Atajos: Ctrl+T nueva pestaña · Ctrl+W cerrar · Ctrl+L dirección · Ctrl+R re
 """
 import json
 import sys
+import time
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -215,6 +216,7 @@ class Tab:
         self.title = "Nueva pestaña"
         self.url = ""
         self.loading = False
+        self.incognito = False
         # --- botón-pestaña en la barra ---
         self.button = Gtk.Button()
         self.button.get_style_context().add_class("indax-tab")
@@ -238,7 +240,7 @@ class Tab:
         self.button.connect("clicked", lambda *_: app.show_tab(self))
 
     def refresh(self):
-        self.label.set_text(self.title)
+        self.label.set_text(("◐ " + self.title) if self.incognito else self.title)
         active = self.app.active_tab is self
         ctx = self.button.get_style_context()
         if active:
@@ -266,6 +268,8 @@ class IndaxWindow(Gtk.Window):
 
         self.tabs = []
         self.active_tab = None
+        self.history_list = []  # [{url,title,ts}] sin incógnito
+        self.pending_action = ""  # "settings" | "history" al cargar la NTP
 
         vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         vbox.get_style_context().add_class("indax-bg")
@@ -304,6 +308,15 @@ class IndaxWindow(Gtk.Window):
         self.omnibox.connect("activate", self._on_omnibox_activate)
         self.omnibox.connect("focus-in-event", lambda *_: self.omnibox.select_region(0, -1))
         addrbar.pack_start(self.omnibox, True, True, 0)
+        self.settings_btn = self._nav_button(
+            "⚙", "Configuración", lambda *_: self._open_special("settings"))
+        self.history_btn = self._nav_button(
+            "🕘", "Historial", lambda *_: self._open_special("history"))
+        self.incognito_btn = self._nav_button(
+            "◐", "Nueva pestaña incógnito",
+            lambda *_: self.open_tab(None, incognito=True))
+        for b in (self.settings_btn, self.history_btn, self.incognito_btn):
+            addrbar.pack_start(b, False, False, 0)
         vbox.pack_start(addrbar, False, False, 0)
 
         # --- contenido: una WebView por pestaña en un Gtk.Stack ---
@@ -328,8 +341,16 @@ class IndaxWindow(Gtk.Window):
         return btn
 
     # ---------------- pestañas ----------------
-    def make_webview(self):
-        view = WebKit2.WebView()
+    def make_webview(self, incognito=False):
+        if incognito:
+            # Contexto efímero: sin cookies/storage persistentes.
+            try:
+                ctx = WebKit2.WebContext.new_ephemeral()
+                view = WebKit2.WebView.new_with_context(ctx)
+            except Exception:
+                view = WebKit2.WebView()
+        else:
+            view = WebKit2.WebView()
         settings = view.get_settings()
         settings.set_enable_smooth_scrolling(True)
         settings.set_hardware_acceleration_policy(
@@ -338,9 +359,10 @@ class IndaxWindow(Gtk.Window):
         # Adblocker + marca de variante (la NTP conserva su rail en GTK).
         try:
             ucm = view.get_user_content_manager()
+            src = ("window.__INDAXA_INCOGNITO__ = true;\n" if incognito else "") + ADBLOCK_JS
             # En GI 4.1 el 3er argumento son los flags (0 = NONE), no None.
             ucm.add_script(WebKit2.UserScript(
-                ADBLOCK_JS, WebKit2.UserScriptInjectionTime.START, 0))
+                src, WebKit2.UserScriptInjectionTime.START, 0))
         except Exception as e:  # sin adblocker la app sigue, pero avisa
             print("[indax] no se pudo inyectar el adblocker:", e, file=sys.stderr)
 
@@ -358,9 +380,10 @@ class IndaxWindow(Gtk.Window):
         view.connect("decide-policy", on_decide_policy)
         return view
 
-    def create_tab(self, url=None, *, load=True):
-        view = self.make_webview()
+    def create_tab(self, url=None, *, load=True, incognito=False):
+        view = self.make_webview(incognito)
         tab = Tab(self, view)
+        tab.incognito = incognito
         self.tabs.append(tab)
         self.tabs_box.pack_start(tab.button, False, False, 0)
         self.stack.add_named(view, f"tab-{id(tab)}")
@@ -381,6 +404,19 @@ class IndaxWindow(Gtk.Window):
             tab.url = view.get_uri() or tab.url
             tab.refresh()
             self._sync_chrome()
+            if event == WebKit2.LoadEvent.FINISHED:
+                uri = view.get_uri() or ""
+                if not tab.incognito and uri and not is_ntp_url(uri):
+                    if not self.history_list or self.history_list[0]["url"] != uri:
+                        self.history_list.insert(0, {
+                            "url": uri,
+                            "title": view.get_title() or uri,
+                            "ts": int(time.time()),
+                        })
+                        del self.history_list[500:]
+                if self.pending_action and is_ntp_url(uri):
+                    kind, self.pending_action = self.pending_action, ""
+                    self._eval_ntp_action(tab, kind)
 
         def on_title_changed(_v, _pspec):
             title = view.get_title()
@@ -423,8 +459,34 @@ class IndaxWindow(Gtk.Window):
         view.connect("create", on_create)
         view.get_context().connect("download-started", on_download)
 
-    def open_tab(self, url):
-        return self.create_tab(url)
+    def open_tab(self, url, incognito=False):
+        return self.create_tab(url, incognito=incognito)
+
+    def _eval_ntp_action(self, tab, kind):
+        if kind == "history":
+            payload = json.dumps(self.history_list).replace("</", "<\\/")
+            inc = "true" if tab.incognito else "false"
+            script = f"window.__indaxShowHistory&&window.__indaxShowHistory({payload}, {inc})"
+        else:
+            script = "window.__indaxOpenSettings&&window.__indaxOpenSettings()"
+        try:
+            tab.view.evaluate_javascript(script, -1, None, None, None, None)
+        except Exception:
+            pass
+
+    def _open_special(self, kind):
+        # Preferir la pestaña activa si ya es la NTP.
+        cand = []
+        if self.active_tab is not None:
+            cand.append(self.active_tab)
+        cand += [t for t in self.tabs if t is not self.active_tab]
+        for tab in cand:
+            if is_ntp_url(tab.view.get_uri() or tab.url):
+                self.show_tab(tab)
+                self._eval_ntp_action(tab, kind)
+                return
+        self.pending_action = kind
+        self.open_tab(None)
 
     def show_tab(self, tab):
         if tab not in self.tabs:  # p. ej. clic en ×: el botón padre no resucita la pestaña

@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.2.2] — 2026-12-13
+
+### Añadido
+
+- **Botones nuevos en la barra**: ⚙ Configuración (abre la NTP en
+  Personalizar), 🕘 Historial (overlay con la lista global persistente;
+  clic en una entrada navega) y ◐ **Incógnito** (pestaña con datos
+  efímeros que se borran al cerrar y que no entra en el historial).
+  En WebKitGTK igual: contexto efímero y su propio historial.
+- **TOR opcional en incógnito**: con `INDAX_TOR_PROXY=socks5://…`
+  las pestañas incógnito salen por ese proxy en WebView2; plan completo
+  y limitaciones por motor en `docs/INCOGNITO-TOR.md`.
+- **Cuentas a prueba de reinicios**: la NTP sincroniza la lista
+  completa desde el backend al cargar (una pestaña nueva hereda las
+  cuentas y la activa aunque su almacenamiento nazca vacío).
+
+### Corregido
+
+- **Medidor de RAM**: en Windows y macOS siempre daba 0 (solo había
+  /proc de Linux). Ahora: API de Windows (WorkingSet + hijos por
+  snapshot del sistema), `ps`/`pgrep` en macOS, /proc en Linux; y un
+  (0,0) cacheado ya no se sirve como válido al arrancar.
+- **Maximizar**: el icono ▢/❏ ahora refleja el estado real (emit al
+  asentar el WM vía Resized) y la ventana se puede **mover** y
+  **redimensionar** arrastrando bordes/esquinas en la ventana sin
+  marco (grips + `allow-start-resize-dragging`). Verificado con WM:
+  maximizar→1400×900, restaurar, arrastrar y grip este 1280→1133.
+- **Chip de incógnito** en el historial: el flag viaja explícito desde
+  el backend (la marca global fallaba en WebKitGTK).
+
+### Optimizado
+
+- Animaciones ligeras (solo transform/opacity): entrada escalonada de
+  tiles/paneles en la NTP, hover en tiles/avatares/pestañas, con
+  `prefers-reduced-motion` respetado. Verificado con fotogramas.
+
+### Verificado
+
+- Capturas: cuentas (crear «Tercera», reiniciar, alternar), ajustes e
+  historial desde la toolbar, incógnito sin rastro en el historial y
+  con limpieza del directorio temporal, RAM >0 desde el arranque,
+  mover/redimensionar/maximizar-restaurar con openbox, GTK con
+  botones/incógnito/historial/chip.
+
 ## [0.2.1] — 2026-12-13
 
 ### Corregido (caza de bugs)

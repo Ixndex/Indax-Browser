@@ -996,6 +996,10 @@
 
   document.addEventListener("keydown", function (ev) {
     var tag = document.activeElement && document.activeElement.tagName;
+    if (ev.key === "Escape" && historyOverlayEl && !historyOverlayEl.hidden) {
+      closeHistory();
+      return;
+    }
     if (ev.key === "Escape" && sidebarOpen) {
       closeSidebar();
       return;
@@ -1396,6 +1400,87 @@
     applyAccountObject(obj);
   };
 
+  /* Lista de cuentas authoritative del backend (rail): se aplica tal
+     cual (persiste localmente sin re-reportar para no entrar en bucle).
+     Si llega antes de cargar el almacenamiento, queda pendiente. */
+  var pendingSync = null;
+  function syncAccountsNow(payload) {
+    if (!payload || !Array.isArray(payload.accounts) || !payload.accounts.length) return;
+    accounts = payload.accounts.map(function (a) {
+      return {
+        id: a.id, name: a.name || "Invitado",
+        email: a.email || "", color: a.color || "#34D399"
+      };
+    });
+    var hasActive = accounts.some(function (a) { return a.id === payload.active; });
+    activeAccountId = hasActive ? payload.active : accounts[0].id;
+    storeSet("indax.accounts", accounts);
+    storeSet("indax.activeAccountId", activeAccountId);
+    renderAccounts();
+    tick();
+    loadAccountData(activeAccountId, null);
+  }
+  window.__indaxSyncAccounts = function (payload) {
+    if (!accountsLoaded) { pendingSync = payload; return; }
+    syncAccountsNow(payload);
+  };
+
+  /* Botón de ajustes de la toolbar: abre la sidebar en Personalizar. */
+  window.__indaxOpenSettings = function () {
+    openSidebar("personalize-section");
+  };
+
+  /* Historial (botón 🕘 de la toolbar): overlay con la lista del backend. */
+  var historyOverlayEl = document.getElementById("history-overlay");
+  var historyListEl = document.getElementById("history-list");
+  function closeHistory() {
+    if (historyOverlayEl) historyOverlayEl.hidden = true;
+  }
+  window.__indaxShowHistory = function (entries, incognitoFlag) {
+    if (!historyOverlayEl || !historyListEl) return;
+    historyListEl.innerHTML = "";
+    if (!Array.isArray(entries) || !entries.length) {
+      var empty = document.createElement("li");
+      empty.className = "history-empty";
+      empty.textContent = "Sin visitas todavía.";
+      historyListEl.appendChild(empty);
+    } else {
+      entries.forEach(function (e) {
+        var li = document.createElement("li");
+        li.className = "history-item";
+        var t = document.createElement("span");
+        t.className = "h-title";
+        t.textContent = e.title || e.url;
+        li.appendChild(t);
+        var u = document.createElement("span");
+        u.className = "h-url";
+        u.textContent = e.url;
+        li.appendChild(u);
+        var time = document.createElement("time");
+        try {
+          time.textContent = new Date((e.ts || 0) * 1000).toLocaleString("es-ES",
+            { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+        } catch (err) { time.textContent = ""; }
+        li.appendChild(time);
+        li.addEventListener("click", function () {
+          closeHistory();
+          window.location.href = e.url;
+        });
+        historyListEl.appendChild(li);
+      });
+    }
+    var chip = document.getElementById("incognito-chip");
+    if (chip) chip.hidden = !(incognitoFlag === true || window.__INDAXA_INCOGNITO__);
+    historyOverlayEl.hidden = false;
+  };
+  var historyCloseBtn = document.getElementById("history-close");
+  if (historyCloseBtn) historyCloseBtn.addEventListener("click", closeHistory);
+  if (historyOverlayEl) {
+    historyOverlayEl.addEventListener("click", function (ev) {
+      if (ev.target === historyOverlayEl) closeHistory();
+    });
+  }
+
   var adblockToggleEl = document.getElementById("adblock-toggle");
   if (adblockToggleEl) {
     adblockToggleEl.addEventListener("change", function () {
@@ -1423,6 +1508,11 @@
       tick();
       loadAccountData(activeAccountId, null);
       accountsLoaded = true;
+      if (pendingSync) {
+        var ps = pendingSync;
+        pendingSync = null;
+        syncAccountsNow(ps);
+      }
       if (pendingAccount) {
         var p = pendingAccount;
         pendingAccount = null;

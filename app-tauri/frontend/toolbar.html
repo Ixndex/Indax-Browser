@@ -52,6 +52,21 @@
       <input id="omnibox" type="text" autocomplete="off" spellcheck="false"
              placeholder="Buscar con DuckDuckGo o escribir una URL" aria-label="Dirección o búsqueda">
     </form>
+    <button id="btn-settings" class="icon-btn" type="button" title="Configuración (página principal)" aria-label="Configuración">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
+      </svg>
+    </button>
+    <button id="btn-history" class="icon-btn" type="button" title="Historial" aria-label="Historial">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+      </svg>
+    </button>
+    <button id="btn-incognito" class="icon-btn" type="button" title="Nueva pestaña incógnito (sin guardar historial)" aria-label="Nueva pestaña incógnito">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M2.5 12.5 4 9h16l1.5 3.5"/><circle cx="7.5" cy="14.5" r="3.2"/><circle cx="16.5" cy="14.5" r="3.2"/><path d="M10.7 14.5h2.6"/>
+      </svg>
+    </button>
     <span id="adblock-indicator" class="adblock-indicator" hidden
           title="Anuncios y trackers bloqueados por el adblocker">
       <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor"
@@ -62,6 +77,16 @@
     </span>
     <span class="hint" title="Atajos: Ctrl+T nueva pestaña · Ctrl+W cerrar · Ctrl+L dirección">⌘</span>
   </div>
+
+  <!-- Grips de redimensionado (ventana sin marco): arrastrar los bordes -->
+  <div class="grip grip-n" data-dir="North"></div>
+  <div class="grip grip-s" data-dir="South"></div>
+  <div class="grip grip-e" data-dir="East"></div>
+  <div class="grip grip-w" data-dir="West"></div>
+  <div class="grip grip-ne" data-dir="NorthEast"></div>
+  <div class="grip grip-nw" data-dir="NorthWest"></div>
+  <div class="grip grip-se" data-dir="SouthEast"></div>
+  <div class="grip grip-sw" data-dir="SouthWest"></div>
 
   <div id="update-splash" class="update-splash" hidden>
     <div class="splash-logo">Indax</div>

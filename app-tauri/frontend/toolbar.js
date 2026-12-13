@@ -66,11 +66,13 @@ function renderTabs(tabs) {
   for (const tab of tabs) {
     const el = document.createElement("div");
     el.className = "tab" + (tab.active ? " active" : "") +
-      (tab.discarded ? " discarded" : "");
+      (tab.discarded ? " discarded" : "") +
+      (tab.incognito ? " incognito" : "");
     el.setAttribute("role", "tab");
     el.setAttribute("aria-selected", tab.active ? "true" : "false");
     el.title = (tab.title || "") + (tab.url ? "\n" + tab.url : "") +
-      (tab.discarded ? "\n(Descartada: sin memoria; se recarga al activarla)" : "");
+      (tab.discarded ? "\n(Descartada: sin memoria; se recarga al activarla)" : "") +
+      (tab.incognito ? "\n(Incógnito: no se guarda nada)" : "");
 
     const fav = document.createElement("span");
     if (tab.loading) {
@@ -147,6 +149,11 @@ function renderNav(state) {
     adEl.hidden = state.adblockBlocked <= 0;
     const adCount = document.getElementById("adblock-count");
     if (adCount) adCount.textContent = String(state.adblockBlocked);
+  }
+  const wcMax = document.getElementById("wc-max");
+  if (wcMax && typeof state.isMaximized === "boolean") {
+    wcMax.textContent = state.isMaximized ? "❏" : "▢";
+    wcMax.title = state.isMaximized ? "Restaurar" : "Maximizar";
   }
   reloadBtn.textContent = state.loading ? "×" : "⟳";
   reloadBtn.title = state.loading ? "Recargar" : "Recargar (Ctrl+R)";
@@ -314,6 +321,25 @@ document.getElementById("wc-max").addEventListener("click", () =>
   invoke("win_toggle_maximize").catch(() => {}));
 document.getElementById("wc-close").addEventListener("click", () =>
   invoke("win_close").catch(() => {}));
+/* Botones de la barra de direcciones: ajustes, historial, incógnito. */
+document.getElementById("btn-settings").addEventListener("click", () =>
+  invoke("open_settings_tab").catch(() => {}));
+document.getElementById("btn-history").addEventListener("click", () =>
+  invoke("open_history_tab").catch(() => {}));
+document.getElementById("btn-incognito").addEventListener("click", () =>
+  invoke("new_incognito_tab").catch(() => {}));
+
+/* Redimensionar arrastrando los bordes (ventana sin marco). */
+document.querySelectorAll(".grip").forEach((g) => {
+  g.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    try {
+      window.__TAURI__.window.getCurrentWindow()
+        .startResizeDragging(g.dataset.dir).catch(() => {});
+    } catch (err) {}
+  });
+});
+
 /* Doble clic en la franja de pestañas (sin levantar en botones): maximizar. */
 document.querySelector(".tabsbar").addEventListener("dblclick", (e) => {
   if (e.target.closest("button, input, select, [role='tab']")) return;

@@ -112,7 +112,29 @@ body {
   border-bottom: 0;
   white-space: nowrap;
 }
+.tab { transition: background-color 0.15s ease, color 0.15s ease; animation: tab-in 0.18s ease both; }
+@keyframes tab-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 .tab:hover { background: var(--indax-panel, #050A07); }
+.tab.incognito .tab-title { color: var(--indax-mint, #34D399); font-style: italic; }
+.rail-avatar { transition: transform 0.15s ease, border-color 0.15s ease; }
+.rail-avatar:hover { transform: scale(1.08); }
+.rail-add-ui { transition: transform 0.15s ease, border-color 0.15s ease; }
+.rail-add-ui:hover { transform: scale(1.08); }
+
+/* Grips de redimensionado en los bordes de la ventana sin marco */
+.grip { position: fixed; z-index: 55; }
+.grip-n { top: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+.grip-s { bottom: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
+.grip-e { right: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+.grip-w { left: 0; top: 12px; bottom: 12px; width: 6px; cursor: ew-resize; }
+.grip-ne { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+.grip-nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+.grip-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+.grip-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tab, .rail-avatar, .rail-add-ui { animation: none !important; transition: none !important; }
+}
 .tab.active {
   background: var(--indax-black, #000000);
   color: var(--indax-text, #E8FFF3);

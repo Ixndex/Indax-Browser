@@ -202,6 +202,19 @@
     </section>
   </aside>
 
+  <!-- ============ HISTORIAL (lo alimenta el backend vía __indaxShowHistory) ============ -->
+  <div id="history-overlay" class="history-overlay" hidden>
+    <div class="history-panel" role="dialog" aria-label="Historial de navegación">
+      <div class="history-head">
+        <h2>Historial</h2>
+        <span id="incognito-chip" class="incognito-chip" hidden>Incógnito · sin historial</span>
+        <button id="history-close" type="button" class="icon-btn" aria-label="Cerrar historial">×</button>
+      </div>
+      <p class="section-desc">Las pestañas incógnito no aparecen aquí.</p>
+      <ul id="history-list" class="history-list"></ul>
+    </div>
+  </div>
+
   <script src="newtab.js"></script>
 </body>
 </html>

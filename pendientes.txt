@@ -102,6 +102,10 @@ Pendientes / mejoras futuras
       webview huerfana al descartar, foco omnibox, orden tab-10,
       ScaleFactorChanged, mergeSettings saneado, barrido por
       subarbol y throttle SPA (verificado con capturas)
+[ x ] 0.2.2: botones ajustes/historial/incognito (TOR opcional
+      documentado y gancho --proxy-server), RAM real en Win/macOS,
+      ventana movible/redimensionable con maximizar fiable,
+      cuentas sincronizadas desde el backend, animaciones ligeras
 [ ] Puente <=0.1.7 (opcional): subir solo latest.json de la v0.1.8 a una
       release en Indax-Releases para que las 0.1.7 salten solas
       (dist/bridge/latest.json); si no, actualizacion manual una vez
