@@ -109,4 +109,6 @@ Pendientes / mejoras futuras
 [ x ] Electron retirado del repo para simplificar (Tauri lo sustituye
       en todo; su toolbar quedó como fuente propia en app-tauri/frontend
       y el código sigue en el historial de git)
-[ ] Fork completo de Chromium (build.sh): máquina grande pendiente
+[ x ] Fork completo de Chromium: DESCARTADO por decisión (2026-12-13);
+      el navegador se construye sobre Tauri/WebKitGTK. El pipeline
+      (scripts/build.sh + args.gn) queda en el repo por si se retoma.
