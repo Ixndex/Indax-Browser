@@ -256,6 +256,19 @@ body {
 }
 .icon-btn:hover:not(:disabled) { background: var(--indax-hover, #0E2417); color: var(--indax-mint, #34D399); }
 .icon-btn:disabled { opacity: 0.32; cursor: default; }
+.adblock-indicator {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--indax-mint, #34D399);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  padding: 3px 8px;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.adblock-indicator[hidden] { display: none; }
 #new-tab { font-size: 21px; margin-bottom: 5px; }
 #nav-reload { font-size: 16px; }
 

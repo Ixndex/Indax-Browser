@@ -147,7 +147,7 @@
   tick();
   setInterval(tick, 15000);
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) tick();
+    if (!document.hidden) { tick(); loadWeather(false); }
   });
 
   /* ---------------- ajustes: fondo / blur / acento ---------------- */
@@ -1215,6 +1215,7 @@
   }
 
   function loadWeather(force) {
+    if (document.hidden) return; // sin red con la pestaña oculta
     var city = settings.city || "Madrid";
     var cache = weatherCacheGet();
     if (!force && cache && cache.city === city &&

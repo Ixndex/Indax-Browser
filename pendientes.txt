@@ -88,6 +88,12 @@ Pendientes / mejoras futuras
       pagina de prueba: anuncios fuera, peticion bloqueada)
 [ x ] Rail de cuentas nativo de 52 px en la UI (Tauri) + sidebar NTP
       de 362 a 300 px; pagina en canvas enmarcado que no tapa la UI
+[ x ] v0.2.0: assets con etiqueta de OS (LINUX/WINDOWS/MACOS en el
+      nombre) + SHA por OS; workflow publica lo compilado aunque
+      una plataforma se cancele por capacidad de runners
+[ x ] Contador del adblocker en la toolbar (escudo con total)
+[ x ] Blur reducido en la NTP (solo buscador/sidebar) y cache de
+      favicons; tiempo pausado con pestana oculta
 [ ] macOS arm64 de la v0.1.8 pendiente: GitHub canceló los jobs por
       falta de capacidad de runners macOS (arm64 y x64 en el 2º run);
       x64 ya subido a mano desde artefactos del run del tag. Al

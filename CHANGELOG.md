@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.2.0] — 2026-12-13
+
+### Cambiado
+
+- **Assets con etiqueta de OS en las dists**: desde esta versión todos
+  los ficheros llevan el sistema en el nombre
+  (`Indax_0.2.0_LINUX-x64.deb`, `_WINDOWS-x64-setup.exe`,
+  `_MACOS-arm64.dmg`, …), con `.sig` a juego. La CI renombra al publicar
+  y genera `SHA256SUMS.txt` agrupado por sistema. Las notas de la
+  release llevan la tabla de descarga por OS.
+- El job `publish` de la CI ya no se pierde entero si GitHub cancela
+  una plataforma por capacidad de runners: publica lo que sí compiló.
+
+### Añadido
+
+- **Contador del adblocker en la toolbar**: escudo con el total de
+  anuncios/trackers bloqueados (fetch/XHR/contenedores), reportado por
+  las páginas con throttle de 5 s. Lista de hosts ampliada
+  (googletagmanager, google-analytics, mgid, propellerads).
+
+### Optimizado
+
+- **Menos blur en la NTP**: fuera el `backdrop-filter` de paneles de
+  tiempo/calendario, botones, tiles y sugerencias (quedan fondos
+  sólidos; WebView2 repintaba cada capa difuminada). El blur del
+  ajuste de personalización solo actúa en el buscador y la sidebar.
+- **Caché de favicons** en la toolbar: un `<img>` por host reutilizado
+  entre renders (sin re-descargas ni nodos nuevos por evento).
+- El tiempo no se pide con la pestaña oculta (se refresca al volver a
+  ser visible). CPU en reposo medida: ~0,2 % (3 ticks/15 s).
+- Perfil de release ya era máximo: LTO + `codegen-units=1` +
+  `panic=abort` + strip (verificado, sin cambios).
+
+### Verificado
+
+- Capturas: NTP sin blur en paneles pero profesional, escudo SVG con
+  «3» sobre la página de prueba (2 contenedores + 1 fetch bloqueados),
+  rail/alternancia de cuentas y canvas intactos; WebKitGTK con su rail.
+- `latest.json` mapea las 4 plataformas con los nombres nuevos
+  (probado con artefactos firmados renombrados).
+- Paquetes 0.2.0 firmados (Linux); `.deb` limpio en `ubuntu:24.04`.
+
+> Auto-update firmado en Windows/macOS sigue dependiendo del secreto
+> `TAURI_SIGNING_PRIVATE_KEY` en GitHub (ver `docs/UPDATER.md` y el plan
+> en `docs/PLAN-OPTIMIZACION.md`).
+
 ## [0.1.9] — 2026-12-13
 
 ### Corregido

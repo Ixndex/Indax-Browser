@@ -592,7 +592,7 @@ class TestTauriApp(unittest.TestCase):
                        "ADBLOCK_SCRIPT", "is_blocked_host",
                        "get_accounts", "set_active_account",
                        "__indaxApplyAccount", "load_ui_state",
-                       "last_emit_key"):
+                       "last_emit_key", "adcount", "adblock_blocked"):
             self.assertIn(needle, main_rs)
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("canGoBack", toolbar_js)
@@ -601,7 +601,13 @@ class TestTauriApp(unittest.TestCase):
         self.assertIn("win_toggle_maximize", toolbar_js)
         self.assertIn("stopPolling", toolbar_js)
         self.assertIn("rail-accounts-ui", toolbar_js)
+        self.assertIn("adblockBlocked", toolbar_js)
+        self.assertIn("faviconCache", toolbar_js)
         self.assertIn("set_active_account", toolbar_js)
+        workflow = (self.BASE.parent / ".github/workflows/release-tauri.yml").read_text()
+        self.assertIn("LINUX-x64", workflow)
+        self.assertIn("WINDOWS-x64", workflow)
+        self.assertIn("MACOS-arm64", workflow)
         self.assertIn("lastTabsJson", toolbar_js)  # dedup de renders
         # Regresión del bug de eventos: nada de get_webview_window para emitir
         # (solo debe quedar en comentarios explicativos).

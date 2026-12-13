@@ -43,6 +43,10 @@ const BLOCKED_SUFFIXES: &[&str] = &[
     "smartadserver.com",
     "scorecardresearch.com",
     "connect.facebook.net",
+    "googletagmanager.com",
+    "google-analytics.com",
+    "mgid.com",
+    "propellerads.com",
 ];
 
 fn is_blocked_host(host: &str) -> bool {
@@ -62,7 +66,8 @@ const ADBLOCK_SCRIPT: &str = r##"
   var HOSTS = ['doubleclick.net','googlesyndication.com','googleadservices.com',
     'amazon-adsystem.com','adsrvr.org','adnxs.com','criteo.com','pubmatic.com',
     'rubiconproject.com','taboola.com','outbrain.com','smartadserver.com',
-    'scorecardresearch.com','connect.facebook.net','imasdk.googleapis.com'];
+    'scorecardresearch.com','connect.facebook.net','imasdk.googleapis.com',
+    'googletagmanager.com','google-analytics.com','mgid.com','propellerads.com'];
   function blocked(u) {
     try {
       var h = new URL(u, location.href).hostname;
@@ -74,13 +79,30 @@ const ADBLOCK_SCRIPT: &str = r##"
   }
   var on = (typeof __INDAX_ADBLOCK__ !== 'undefined') ? __INDAX_ADBLOCK__ : true;
   var liveKnown = null; // lo fija el backend al empezar cada carga
+  /* Contador de bloqueos reportado a la toolbar (escudo), estrangulado a
+     un aviso cada >=5 s y solo si ha cambiado: coste despreciable. */
+  var blockedCount = 0, lastReported = 0, lastReportAt = 0;
+  function reportCount() {
+    var now = Date.now();
+    if (blockedCount === lastReported || now - lastReportAt < 5000) return;
+    lastReported = blockedCount;
+    lastReportAt = now;
+    try {
+      window.location.href = 'http://indax.internal/cmd/adcount#' + blockedCount;
+    } catch (e) {}
+  }
+  function noteBlocked(n) { blockedCount += n; reportCount(); }
   var SEL = 'ins.adsbygoogle,iframe[src*="doubleclick"],iframe[src*="googlesyndication"],[id^="google_ads_"],[data-ad-slot],[data-google-query-id],[class*="ad-slot"]';
   var style = document.createElement('style');
   style.textContent = SEL + '{display:none!important;height:0!important}';
   function sweep() {
     if (!on) return;
     try {
-      document.querySelectorAll(SEL).forEach(function (el) { el.remove(); });
+      var found = document.querySelectorAll(SEL);
+      if (found.length) {
+        found.forEach(function (el) { el.remove(); });
+        noteBlocked(found.length);
+      }
     } catch (e) {}
   }
   function attachStyle() {
@@ -124,6 +146,7 @@ const ADBLOCK_SCRIPT: &str = r##"
       // antes de decidir — solo afecta a peticiones a hosts bloqueados.
       var self = this, args = arguments;
       if (liveKnown !== null) {
+        if (liveKnown) noteBlocked(1);
         return liveKnown
           ? Promise.reject(new TypeError('indax-adblock'))
           : origFetch.apply(self, args);
@@ -133,7 +156,7 @@ const ADBLOCK_SCRIPT: &str = r##"
         (function poll() {
           if (liveKnown === false) { origFetch.apply(self, args).then(resolve, reject); }
           else if (liveKnown === true || Date.now() - t0 > 50) {
-            if (on) reject(new TypeError('indax-adblock'));
+            if (on) { noteBlocked(1); reject(new TypeError('indax-adblock')); }
             else origFetch.apply(self, args).then(resolve, reject);
           } else { setTimeout(poll, 2); }
         })();
@@ -148,7 +171,7 @@ const ADBLOCK_SCRIPT: &str = r##"
     };
     var xs = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.send = function () {
-      if (on && this.__indaxUrl && blocked(this.__indaxUrl)) { try { this.abort(); } catch (e) {} return; }
+      if (on && this.__indaxUrl && blocked(this.__indaxUrl)) { noteBlocked(1); try { this.abort(); } catch (e) {} return; }
       return xs.apply(this, arguments);
     };
   } catch (e) {}
@@ -236,6 +259,7 @@ struct NavOut {
     ram_main_mb: u64,
     ram_web_mb: u64,
     discarded_count: u64,
+    adblock_blocked: u64, // anuncios/trackers bloqueados (todas las pestañas)
 }
 
 #[derive(Clone, Serialize)]
@@ -336,6 +360,7 @@ struct Inner {
     accounts: Vec<AccountLite>, // cuentas ligeras para el rail de la UI
     active_account: String,
     adblock: bool,
+    ad_counts: HashMap<String, u64>, // bloqueos reportados por pestaña
     last_emit_key: String, // deduplicar emit_state (CPU en Windows)
     ui_path: Option<std::path::PathBuf>,
     ram_cache: (std::time::Instant, u64, u64), // (cuándo, main MB, web MB)
@@ -366,6 +391,7 @@ impl Default for Inner {
             }],
             active_account: "guest".to_string(),
             adblock: true,
+            ad_counts: HashMap::new(),
             last_emit_key: String::new(),
             ui_path: None,
             ram_cache: (stale, 0, 0),
@@ -683,6 +709,7 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
         .unwrap_or((false, false));
     let (ram_main, ram_web) = memory_totals(&mut inner);
     let discarded_count = inner.infos.values().filter(|t| t.discarded).count() as u64;
+    let adblock_blocked: u64 = inner.ad_counts.values().sum();
     let update_state = inner.update_state.clone();
     let update_version = inner.update_version.clone();
     let update_pct = inner.update_pct;
@@ -700,6 +727,7 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             ram_main_mb: ram_main,
             ram_web_mb: ram_web,
             discarded_count,
+            adblock_blocked,
             update_state: update_state.clone(),
             update_version: update_version.clone(),
             update_pct,
@@ -714,6 +742,7 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             ram_main_mb: ram_main,
             ram_web_mb: ram_web,
             discarded_count,
+            adblock_blocked,
             update_state,
             update_version,
             update_pct,
@@ -827,6 +856,18 @@ fn spawn_webview(
                             t.url = decoded;
                             t.loading = false;
                         });
+                        emit_state(&app_nav);
+                    }
+                    return false;
+                }
+                // Conteo del adblocker por pestaña (absoluto por carga).
+                if new_url.path() == "/cmd/adcount" {
+                    if let Some(frag) = new_url.fragment() {
+                        if let Ok(n) = frag.parse::<u64>() {
+                            let state = app_nav.state::<AppState>();
+                            let mut inner = state.0.lock().expect("lock estado");
+                            inner.ad_counts.insert(id_nav.clone(), n);
+                        }
                         emit_state(&app_nav);
                     }
                     return false;
@@ -1153,6 +1194,7 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
         inner.infos.remove(id);
         inner.histories.remove(id);
         inner.last_active.remove(id);
+        inner.ad_counts.remove(id);
         inner.tab_order.retain(|x| x != id);
         if was_active {
             inner.active = inner.infos.keys().next().cloned();
@@ -1203,6 +1245,7 @@ fn discard_tab_inner(app: &AppHandle, id: &str) {
             return; // nunca se descarta la activa
         }
         let view = inner.views.remove(id);
+        inner.ad_counts.remove(id);
         if let Some(info) = inner.infos.get_mut(id) {
             if info.discarded {
                 return;

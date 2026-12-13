@@ -43,6 +43,8 @@ BLOCKED_SUFFIXES = (
     "amazon-adsystem.com", "adsrvr.org", "adnxs.com", "criteo.com",
     "pubmatic.com", "rubiconproject.com", "taboola.com", "outbrain.com",
     "smartadserver.com", "scorecardresearch.com", "connect.facebook.net",
+    "googletagmanager.com", "google-analytics.com", "mgid.com",
+    "propellerads.com",
 )
 
 
@@ -57,7 +59,8 @@ window.__INDAXA_GTK__ = true;
   var HOSTS = ['doubleclick.net','googlesyndication.com','googleadservices.com',
     'amazon-adsystem.com','adsrvr.org','adnxs.com','criteo.com','pubmatic.com',
     'rubiconproject.com','taboola.com','outbrain.com','smartadserver.com',
-    'scorecardresearch.com','connect.facebook.net','imasdk.googleapis.com'];
+    'scorecardresearch.com','connect.facebook.net','imasdk.googleapis.com',
+    'googletagmanager.com','google-analytics.com','mgid.com','propellerads.com'];
   function blocked(u) {
     try {
       var h = new URL(u, location.href).hostname;

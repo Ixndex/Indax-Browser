@@ -19,20 +19,38 @@ const hostOf = (url) => {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
 };
 
+/* Caché de favicons por host: reutilizar el mismo <img> entre renders
+   evita recrear nodos y re-descargar el icono en cada evento de estado. */
+const faviconCache = new Map(); // host -> HTMLImageElement (o null si falló)
 function faviconFor(tab, container) {
   container.innerHTML = "";
   const host = hostOf(tab.url || "");
-  if (host) {
-    const img = document.createElement("img");
+  if (!host) {
+    showLetter(container, tab);
+    return;
+  }
+  let img = faviconCache.get(host);
+  if (img === null) {
+    showLetter(container, tab);
+    return;
+  }
+  if (!img) {
+    img = document.createElement("img");
     img.className = "favicon";
     img.alt = "";
     img.src = "https://www.google.com/s2/favicons?domain=" +
       encodeURIComponent(host) + "&sz=32";
-    img.addEventListener("error", () => showLetter(container, tab), { once: true });
-    container.appendChild(img);
-  } else {
-    showLetter(container, tab);
+    img.addEventListener("error", () => {
+      faviconCache.set(host, null);
+      const span = document.createElement("span");
+      span.className = "favicon-letter";
+      span.textContent = (tab.title || "I").charAt(0).toUpperCase();
+      img.replaceWith(span);
+    }, { once: true });
+    if (faviconCache.size > 200) faviconCache.clear();
+    faviconCache.set(host, img);
   }
+  container.appendChild(img);
 }
 function showLetter(container, tab) {
   container.innerHTML = "";
@@ -123,6 +141,12 @@ function renderNav(state) {
       "Proceso principal: " + state.ramMainMb + " MB · Procesos web: " +
       state.ramWebMb + " MB\nLas pestañas inactivas se descartan solas " +
       "tras un rato para liberar memoria (se recargan al volver a ellas).";
+  }
+  const adEl = document.getElementById("adblock-indicator");
+  if (adEl && typeof state.adblockBlocked === "number") {
+    adEl.hidden = state.adblockBlocked <= 0;
+    const adCount = document.getElementById("adblock-count");
+    if (adCount) adCount.textContent = String(state.adblockBlocked);
   }
   reloadBtn.textContent = state.loading ? "×" : "⟳";
   reloadBtn.title = state.loading ? "Recargar" : "Recargar (Ctrl+R)";

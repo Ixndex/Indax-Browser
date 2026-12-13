@@ -47,7 +47,8 @@ function platformFor(file, relPath) {
   if (name.endsWith(".exe") || name.includes("-setup")) return "windows-x86_64";
   if (name.endsWith(".dmg") || name.endsWith(".tar.gz")) {
     if (lower.includes("aarch64") || lower.includes("arm64")) return "darwin-aarch64";
-    if (lower.includes("x86_64")) return "darwin-x86_64";
+    // Nombres nuevos con etiqueta: *_MACOS-x64.dmg (sin "x86_64" literal).
+    if (lower.includes("x86_64") || lower.includes("macos-x64")) return "darwin-x86_64";
   }
   return null;
 }

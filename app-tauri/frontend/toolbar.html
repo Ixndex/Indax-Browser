@@ -52,6 +52,14 @@
       <input id="omnibox" type="text" autocomplete="off" spellcheck="false"
              placeholder="Buscar con DuckDuckGo o escribir una URL" aria-label="Dirección o búsqueda">
     </form>
+    <span id="adblock-indicator" class="adblock-indicator" hidden
+          title="Anuncios y trackers bloqueados por el adblocker">
+      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/>
+      </svg>
+      <span id="adblock-count">0</span>
+    </span>
     <span class="hint" title="Atajos: Ctrl+T nueva pestaña · Ctrl+W cerrar · Ctrl+L dirección">⌘</span>
   </div>
 
