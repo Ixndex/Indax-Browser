@@ -64,6 +64,8 @@ Pendientes / mejoras futuras
       la CI firme Windows/macOS (el token de esta sesión no tiene
       permiso de secrets, 403; el comando exacto está en docs/UPDATER.md)
       — hasta entonces el latest.json publicado cubre solo Linux
+[ x ] Despliegue TLS verificado en local: Caddy con CA interna +
+      Indax Sync en Docker, registro/login/sync de la NTP sobre HTTPS
 [ ] Despliegue público real con dominio propio (requiere tu DNS/VPS:
       la plantilla está verificada en local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web
@@ -72,8 +74,9 @@ Pendientes / mejoras futuras
 [ x ] Tauri: estado real de atrás/adelante — historial mantenido en
       Rust (pila + índice por pestaña, tests unitarios en Rust),
       botones habilitados según posición (verificado E2E con capturas)
-[ ] Tauri: las navegaciones SPA (pushState) pueden desincronizar ese
-      historial (solo se cuentan navegaciones del marco principal)
+[ x ] Tauri: navegaciones SPA (pushState/popstate) registradas en el
+      historial vía script inyectado + interceptación interna, con el
+      omnibox siguiendo a la URL real (verificado E2E con capturas)
 [ x ] Tauri: eventos Rust->JS funcionando — causa raíz: emitir vía
       get_webview_window("main") devolvía None y descartaba todo en
       silencio; con emit_to("main") llegan (verificado con badge

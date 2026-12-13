@@ -7,6 +7,7 @@ const invoke = core.invoke;
 
 const tabsEl = document.getElementById("tabs");
 const omnibox = document.getElementById("omnibox");
+let omniboxShown = "";
 const backBtn = document.getElementById("nav-back");
 const forwardBtn = document.getElementById("nav-forward");
 const reloadBtn = document.getElementById("nav-reload");
@@ -106,8 +107,13 @@ function renderNav(state) {
   }
   reloadBtn.textContent = state.loading ? "×" : "⟳";
   reloadBtn.title = state.loading ? "Recargar" : "Recargar (Ctrl+R)";
-  if (document.activeElement !== omnibox) {
-    omnibox.value = isNtpUrl(state.url) ? "" : prettyUrl(state.url || "");
+  // No sobrescribir lo que el usuario está tecleando; pero si el texto
+  // visible es el que pintamos nosotros (aunque tenga el foco DOM en esta
+  // webview separada), sí seguir a la URL real (p. ej. cambios SPA).
+  const pretty = isNtpUrl(state.url) ? "" : prettyUrl(state.url || "");
+  if (document.activeElement !== omnibox || omnibox.value === omniboxShown) {
+    omnibox.value = pretty;
+    omniboxShown = pretty;
   }
 }
 
@@ -120,7 +126,10 @@ reloadBtn.addEventListener("click", () => invoke("reload_tab"));
 document.getElementById("omnibox-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const value = omnibox.value.trim();
-  if (value) invoke("navigate", { url: value });
+  if (value) {
+    omniboxShown = omnibox.value; // línea base: lo tecleado ya es «mostrado»
+    invoke("navigate", { url: value });
+  }
   omnibox.select();
 });
 omnibox.addEventListener("focus", () => omnibox.select());

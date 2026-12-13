@@ -123,6 +123,12 @@ jobs:
             --tag "${{ github.ref_name }}" \
             --bundle-dir artifacts \
             --out latest.json
+          # Sin firmas (build sin secreto), no publicar un latest.json
+          # vacío que sobrescriba al bueno de una release firmada:
+          if ! grep -q '"signature"' latest.json; then
+            echo "Sin firmas en este run: no se sube latest.json"
+            rm -f latest.json
+          fi
 
       - name: Publicar en la Release del tag
         uses: softprops/action-gh-release@v2

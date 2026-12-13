@@ -113,6 +113,28 @@ Verificado: imagen construida y ejercitada (health, registro y PUT de un
 perfil dentro del contenedor) y compose validado con y sin perfil TLS.
 Queda pendiente de cada despliegue real: tu dominio/DNS y abrir 80/443.
 
+### Probar HTTPS en local (CA interna de Caddy)
+
+Sin dominio público puedes ensayar el despliegue TLS completo en tu LAN
+con la CA interna de Caddy (así se verificó esta ruta de código a código):
+
+```bash
+docker network create indax-test-net
+docker run -d --name indax-sync --network indax-test-net \
+  -e INDAX_SYNC_KEY=clave-hosting -v indax_data:/app/data indax-sync:local
+# Caddyfile de prueba: sync.local { tls internal; reverse_proxy indax-sync:8787 }
+docker run -d --name indax-caddy --network indax-test-net \
+  -p 127.0.0.1:8443:443 -p 127.0.0.1:8080:80 \
+  -v ./Caddyfile.test:/etc/caddy/Caddyfile:ro caddy:2-alpine
+echo "127.0.0.1 sync.local" | sudo tee -a /etc/hosts
+docker exec indax-caddy cat /data/caddy/pki/authorities/local/root.crt > /tmp/caddy-root.crt
+curl --cacert /tmp/caddy-root.crt https://sync.local:8443/health
+```
+
+En la NTP usa `https://sync.local:8443` como URL: los clientes rechazarán
+la CA interna salvo que la importes como raíz de confianza (en un
+despliegue real esto no pasa: el certificado es público vía Let's Encrypt).
+
 ## Conectar Indax
 
 En cualquier variante (extensión/Tauri/Electron/WebKitGTK), la NTP → botón

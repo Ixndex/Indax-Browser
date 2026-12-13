@@ -42,6 +42,27 @@ window.addEventListener('keydown', function (e) {
   e.stopPropagation();
   try { window.location.href = 'http://indax.internal/cmd/' + cmd; } catch (err) {}
 }, true);
+
+/* Historial SPA: pushState/replaceState/popstate no disparan on_navigation,
+   así que se reportan por el mismo canal (el backend registra la URL en
+   la pila y cancela la navegación ficticia). */
+(function () {
+  function report() {
+    try {
+      window.location.href =
+        'http://indax.internal/cmd/spa#' + encodeURIComponent(window.location.href);
+    } catch (e) {}
+  }
+  ['pushState', 'replaceState'].forEach(function (k) {
+    var orig = history[k];
+    history[k] = function () {
+      var r = orig.apply(this, arguments);
+      report();
+      return r;
+    };
+  });
+  window.addEventListener('popstate', report);
+})();
 "#;
 
 #[derive(Clone, Serialize)]
@@ -251,6 +272,27 @@ fn urlencoding(s: &str) -> String {
     out
 }
 
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(v) = u8::from_str_radix(
+                std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""),
+                16,
+            ) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn parse_js_string(res: &str) -> String {
     serde_json::from_str::<String>(res)
         .unwrap_or_else(|_| res.trim().trim_matches('"').to_string())
@@ -431,6 +473,19 @@ fn spawn_webview(
         .on_navigation(move |new_url: &Url| {
             // Comandos internos desde el script de atajos (Ctrl+T/W/L en la página).
             if new_url.host_str() == Some("indax.internal") {
+                // Reporte de navegación SPA: registrar y cancelar.
+                if new_url.path() == "/cmd/spa" {
+                    if let Some(frag) = new_url.fragment() {
+                        let decoded = percent_decode(frag);
+                        record_navigation(&app_nav, &id_nav, &decoded);
+                        update_tab(&app_nav, &id_nav, |t| {
+                            t.url = decoded;
+                            t.loading = false;
+                        });
+                        emit_state(&app_nav);
+                    }
+                    return false;
+                }
                 let app_cmd = app_nav.clone();
                 let id_cmd = id_nav.clone();
                 let path = new_url.path().to_string();
@@ -957,6 +1012,17 @@ mod tests {
         h.expect_fwd = true;
         h.record("https://b.test/");
         assert!(h.can_go_back() && !h.can_go_forward());
+    }
+
+    #[test]
+    fn percent_decode_roundtrip() {
+        use super::percent_decode;
+        assert_eq!(
+            percent_decode("http%3A%2F%2F127.0.0.1%3A8899%2Fpaso1"),
+            "http://127.0.0.1:8899/paso1"
+        );
+        assert_eq!(percent_decode("sin-codificar"), "sin-codificar");
+        assert_eq!(percent_decode("100%25"), "100%");
     }
 
     #[test]

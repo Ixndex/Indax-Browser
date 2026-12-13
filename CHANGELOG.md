@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.1.3] — 2026-12-13
+
+### Añadido
+
+- **Historial SPA en Tauri**: las navegaciones `pushState`/`popstate` se
+  registran en la pila de historial (script inyectado + interceptación
+  interna), y el omnibox sigue a la URL real de la SPA.
+- **Brave** como motor de búsqueda en la NTP (las sugerencias siguen
+  viniendo de la OpenSearch de Wikipedia: DuckDuckGo/Brave/Google no
+  sirven CORS útil — verificado).
+
+### Corregido
+
+- WebKitGTK: la pestaña recreada tras cerrar la última quedaba en negro
+  (la webview no se mapeaba al añadirla con la ventana ya visible).
+- CI: compilar sin firmar cuando no hay secreto configurado (antes el
+  bundler fallaba con la variable vacía o exigía la clave privada).
+- `latest.json` protegido en CI: un run sin firmas ya no sobrescribe el
+  de una release firmada.
+
+### Optimizado
+
+- Sync push-first: con rev conocida y cambios locales se sube directamente
+  sin el GET previo (una petición menos por auto-sync).
+
+### Verificado
+
+- Paquetes 0.1.2→0.1.3 firmados (deb/rpm/pacman 3,58 MiB, AppImage
+  78,49 MiB); `.deb` instalado en `ubuntu:24.04` limpio vía Docker.
+- Alojamiento TLS local de extremo a extremo: Caddy con CA interna +
+  Indax Sync en Docker, registro/login/sync de la NTP sobre
+  `https://sync.local` (con la CA de Caddy verificando por curl).
+- Caza de bugs con capturas: extensión de Chrome (cuentas vía
+  `chrome.storage`, ciudad inválida), WebKitGTK (navegación y Ctrl+W),
+  resize de ventana en Tauri, historial SPA paso1→paso2→atrás.
+
 ## [0.1.2] — 2026-12-13
 
 ### Añadido

@@ -7,6 +7,7 @@
 
   var ENGINES = {
     duckduckgo: { label: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
+    brave:      { label: "Brave",      url: "https://search.brave.com/search?q=" },
     google:     { label: "Google",     url: "https://www.google.com/search?q=" },
     bing:       { label: "Bing",       url: "https://www.bing.com/search?q=" },
     startpage:  { label: "Startpage",  url: "https://www.startpage.com/sp/search?query=" },
@@ -856,10 +857,10 @@
   }
 
   function fetchSuggestions(q) {
-    // El autocomplete de DuckDuckGo no envía cabeceras CORS (verificado:
-    // bloqueado desde file:// y orígenes de app). La OpenSearch de Wikipedia
+    // DuckDuckGo no envía cabeceras CORS y Brave bloquea con 429
+    // (verificado); Google/Bing exigen clave. La OpenSearch de Wikipedia
     // sí sirve Access-Control-Allow-Origin: * y funciona en todos los
-    // contextos (extensión, Electron, Tauri, WebKitGTK).
+    // contextos (extensión, Tauri, WebKitGTK) para cualquier motor.
     if (q.trim().length < 2) return Promise.resolve([]);
     var url = "https://es.wikipedia.org/w/api.php?action=opensearch&search=" +
       encodeURIComponent(q) + "&limit=6&namespace=0&format=json&origin=*";
