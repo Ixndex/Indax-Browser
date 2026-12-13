@@ -82,6 +82,12 @@ function renderTabs(tabs) {
 }
 
 function renderNav(state) {
+  // Ctrl+L pulsado dentro de una página web: el backend lo marca y lo
+  // consumimos aquí vía poll (ver get_state en el backend Rust).
+  if (state.focusAddress && document.activeElement !== omnibox) {
+    omnibox.focus();
+    omnibox.select();
+  }
   reloadBtn.textContent = state.loading ? "×" : "⟳";
   reloadBtn.title = state.loading ? "Recargar" : "Recargar (Ctrl+R)";
   if (document.activeElement !== omnibox) {

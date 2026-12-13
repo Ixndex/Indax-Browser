@@ -99,7 +99,8 @@ class TestNewTab(unittest.TestCase):
                        "renderAccounts", "fetchSuggestions", "opensearch",
                        "indax.settings", "indax.accounts", "#34D399",
                        "loadAccountData", "switchToAccount",
-                       "indax.settings.", "indax.tiles."):
+                       "indax.settings.", "indax.tiles.",
+                       "indax-profile", "exportProfile", "bg-file"):
             # las claves por-cuenta se construyen como "indax.settings." + id
             self.assertIn(needle, js)
 
@@ -224,7 +225,8 @@ class TestTauriApp(unittest.TestCase):
         self.assertEqual(win["url"], "toolbar.html")
         self.assertEqual(win["backgroundColor"], "#000000")
         main_rs = (self.BASE / "src-tauri/src/main.rs").read_text()
-        for needle in ("add_child", "get_window", "eval_with_callback", "new_tab"):
+        for needle in ("add_child", "get_window", "eval_with_callback", "new_tab",
+                       "indax.internal", "set_focus", "initialization_script"):
             self.assertIn(needle, main_rs)
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("get_state", toolbar_js)  # polling de estado (respaldo)

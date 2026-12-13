@@ -24,6 +24,25 @@ use url::Url;
 const TOOLBAR_H: f64 = 93.0; // alto CSS de tabsbar + addressbar (toolbar.css)
 const SEARCH_URL: &str = "https://duckduckgo.com/?q=";
 
+/// Script inyectado en CADA pestaña (también en las páginas web): traduce
+/// Ctrl+T / Ctrl+W / Ctrl+L a una navegación a indax.internal que el
+/// backend intercepta en on_navigation (y cancela). Es el canal JS->Rust
+/// disponible para webviews externas, que no tienen IPC de Tauri.
+const SHORTCUT_SCRIPT: &str = r#"
+window.addEventListener('keydown', function (e) {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  var k = (e.key || '').toLowerCase();
+  var cmd = null;
+  if (k === 't') cmd = 'newtab';
+  else if (k === 'w') cmd = 'closetab';
+  else if (k === 'l') cmd = 'focusaddress';
+  if (!cmd) return;
+  e.preventDefault();
+  e.stopPropagation();
+  try { window.location.href = 'http://indax.internal/cmd/' + cmd; } catch (err) {}
+}, true);
+"#;
+
 #[derive(Clone, Serialize)]
 struct TabOut {
     id: String,
@@ -34,9 +53,11 @@ struct TabOut {
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct NavOut {
     url: String,
     loading: bool,
+    focus_address: bool, // el JS lo consume (poll) y enfoca el omnibox
 }
 
 #[derive(Clone, Serialize)]
@@ -50,6 +71,7 @@ struct Inner {
     infos: HashMap<String, TabOut>,
     active: Option<String>,
     counter: u64,
+    pending_focus: bool, // petición de enfocar el omnibox (Ctrl+L en una página)
 }
 
 impl Default for Inner {
@@ -59,6 +81,7 @@ impl Default for Inner {
             infos: HashMap::new(),
             active: None,
             counter: 0,
+            pending_focus: false,
         }
     }
 }
@@ -161,9 +184,16 @@ fn parse_js_string(res: &str) -> String {
 
 /* ---------------- estado / eventos hacia la toolbar ---------------- */
 
-fn snapshot(app: &AppHandle) -> StateOut {
+fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
     let state = app.state::<AppState>();
-    let inner = state.0.lock().expect("lock estado");
+    let mut inner = state.0.lock().expect("lock estado");
+    let focus = if consume_focus {
+        let f = inner.pending_focus;
+        inner.pending_focus = false;
+        f
+    } else {
+        inner.pending_focus
+    };
     let mut tabs: Vec<TabOut> = inner
         .infos
         .values()
@@ -181,16 +211,18 @@ fn snapshot(app: &AppHandle) -> StateOut {
         .map(|t| NavOut {
             url: t.url.clone(),
             loading: t.loading,
+            focus_address: focus,
         })
         .unwrap_or(NavOut {
             url: String::new(),
             loading: false,
+            focus_address: focus,
         });
     StateOut { tabs, nav }
 }
 
 fn emit_state(app: &AppHandle) {
-    let snap = snapshot(app);
+    let snap = snapshot(app, false); // no consume el foco: lo consume el poll JS
     if let Some(win) = app.get_webview_window("main") {
         // Nombres de evento sin "://" (el registro de eventos JS es estricto).
         let _ = win.emit("indax-tabs", &snap.tabs);
@@ -251,7 +283,43 @@ fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String>
     let id_load = id.clone();
 
     let builder = WebviewBuilder::new(id.clone(), WebviewUrl::External(url.clone()))
+        .initialization_script(SHORTCUT_SCRIPT)
         .on_navigation(move |new_url: &Url| {
+            // Comandos internos desde el script de atajos (Ctrl+T/W/L en la página).
+            if new_url.host_str() == Some("indax.internal") {
+                let app_cmd = app_nav.clone();
+                let id_cmd = id_nav.clone();
+                let path = new_url.path().to_string();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                    match path.as_str() {
+                        "/cmd/newtab" => {
+                            let _ = create_tab(&app_cmd, None);
+                        }
+                        "/cmd/closetab" => close_tab_inner(&app_cmd, &id_cmd),
+                        "/cmd/focusaddress" => {
+                            {
+                                let state = app_cmd.state::<AppState>();
+                                let mut inner = state.0.lock().expect("lock estado");
+                                inner.pending_focus = true;
+                            }
+                            // El foco JS en la toolbar no basta: hay que dar el
+                            // foco nativo (GTK) a su webview para que reciba el teclado.
+                            if let Some(main_wv) = app_cmd
+                                .webviews()
+                                .into_iter()
+                                .find(|(_, w)| w.label() == "main")
+                                .map(|(_, w)| w)
+                            {
+                                let _ = main_wv.set_focus();
+                            }
+                            emit_state(&app_cmd);
+                        }
+                        _ => {}
+                    }
+                });
+                return false; // cancelar la navegación ficticia
+            }
             let u = new_url.to_string();
             let title = title_for_url(&u);
             update_tab(&app_nav, &id_nav, |t| {
@@ -501,7 +569,7 @@ fn reload_tab(app: AppHandle) {
 
 #[tauri::command]
 fn get_state(app: AppHandle) -> StateOut {
-    snapshot(&app)
+    snapshot(&app, true) // el poll JS consume la petición de foco
 }
 
 /* ---------------- arranque ---------------- */

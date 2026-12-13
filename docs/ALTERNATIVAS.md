@@ -82,9 +82,11 @@ es el mismo; Tauri gana en empaquetado y en multiplataforma.
 
 ### Limitaciones conocidas (v1, honestas)
 
-- **Tauri:** los atajos de teclado solo funcionan con el foco en la toolbar
-  (las páginas web no reciben IPC). El estado de atrás/adelante no se
-  sincroniza (los botones ejecutan `history.back/forward` sobre la página).
+- **Tauri:** los atajos Ctrl+T/W/L funcionan también con el foco en las
+  páginas web (script inyectado que los traduce a una navegación interna
+  interceptada por el backend; Ctrl+L además devuelve el foco nativo a la
+  toolbar). El estado de atrás/adelante no se sincroniza (los botones
+  ejecutan `history.back/forward` sobre la página; wry no lo expone).
   El título de pestaña se obtiene con `document.title` al cargar; el estado
   se refresca por polling de 800 ms porque los eventos emitidos desde los
   callbacks de webview no llegaban de forma fiable al listener JS en esta

@@ -122,6 +122,15 @@
         <div id="account-colors" class="swatches"></div>
         <button type="submit" class="primary-btn">Añadir cuenta</button>
       </form>
+
+      <div class="field-label">Perfil portátil</div>
+      <p class="section-desc">Exporta tus cuentas, ajustes y accesos a un archivo e impórtalo en otro dispositivo.</p>
+      <div class="portable-row">
+        <button id="export-profile" type="button" class="primary-btn">Exportar perfil</button>
+        <label class="ghost-btn portable-label" for="import-file">Importar perfil</label>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p id="portable-msg" class="portable-msg" hidden></p>
     </section>
 
     <section id="personalize-section" class="sidebar-section">
@@ -135,6 +144,8 @@
         <button type="button" class="bg-preset" data-bg="image"><span class="bg-thumb thumb-image"></span>Imagen</button>
       </div>
       <input id="bg-url" type="url" placeholder="URL de imagen de fondo (https://…)" aria-label="URL de imagen de fondo">
+      <div class="field-label">o elige un archivo de tu equipo</div>
+      <input id="bg-file" type="file" accept="image/*" aria-label="Imagen de fondo desde archivo">
 
       <div class="field-label">Difuminado (blur) · <span id="blur-value">14 px</span></div>
       <input id="blur-range" type="range" min="0" max="24" step="1" value="14" aria-label="Intensidad del difuminado">

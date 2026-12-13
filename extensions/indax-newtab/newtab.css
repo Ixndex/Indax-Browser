@@ -530,7 +530,8 @@ kbd {
 .account-delete:hover { color: var(--indax-danger); }
 
 .account-form { display: flex; flex-direction: column; gap: 9px; }
-.sidebar input[type="text"], .sidebar input[type="email"], .sidebar input[type="url"] {
+.sidebar input[type="text"], .sidebar input[type="email"], .sidebar input[type="url"],
+.sidebar input[type="file"] {
   width: 100%;
   background: var(--indax-raised);
   border: 1px solid rgba(255, 255, 255, 0.10);
@@ -598,6 +599,12 @@ kbd {
 .thumb-image { background: linear-gradient(135deg, #233026, #0a0f0c 55%, #1a2420); }
 #bg-url { margin-top: 9px; }
 .sidebar input[type="range"] { width: 100%; accent-color: var(--indax-mint); cursor: pointer; }
+.portable-row { display: flex; gap: 8px; }
+.portable-row .primary-btn { flex: 1; }
+.portable-label { margin-top: 0; flex: 1; display: grid; place-items: center; cursor: pointer; }
+.portable-msg { margin: 9px 0 0; font-size: 12.5px; color: var(--indax-text-secondary); }
+.portable-msg.error { color: var(--indax-warning); }
+
 .city-row { display: flex; gap: 8px; }
 .city-row input { flex: 1; min-width: 0; }
 .city-row .primary-btn { flex: none; }

@@ -75,6 +75,9 @@
       chrome.storage.local.set({ [key]: value });
     }
   }
+  function storeGetPromise(key, fallback) {
+    return new Promise(function (resolve) { storeGet(key, fallback, resolve); });
+  }
   function normalizeUrl(raw) {
     var u = String(raw || "").trim();
     if (!u) return null;
@@ -208,6 +211,25 @@
     settings.bgUrl = bgUrlInput.value.trim();
     if (settings.bgUrl) settings.bg = "image";
     applySettings(); syncSettingsUI(); saveSettings();
+  });
+
+  var bgFileInput = document.getElementById("bg-file");
+  bgFileInput.addEventListener("change", function () {
+    var file = bgFileInput.files && bgFileInput.files[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      bgUrlInput.value = "";
+      bgUrlInput.placeholder = "Imagen demasiado grande (máx. 4 MB)";
+      bgFileInput.value = "";
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      settings.bgUrl = String(reader.result || "");
+      settings.bg = "image";
+      applySettings(); syncSettingsUI(); saveSettings();
+    };
+    reader.readAsDataURL(file);
   });
 
   var blurSaveTimer = null;
@@ -352,6 +374,95 @@
     nameInput.value = "";
     emailInput.value = "";
     nameInput.focus();
+  });
+
+  /* ---------------- perfil portátil (exportar/importar) ---------------- */
+  var portableMsgEl = document.getElementById("portable-msg");
+  function portableMsg(text, isError) {
+    portableMsgEl.textContent = text;
+    portableMsgEl.classList.toggle("error", !!isError);
+    portableMsgEl.hidden = false;
+  }
+
+  async function exportProfile() {
+    var dataByAccount = {};
+    for (var i = 0; i < accounts.length; i++) {
+      var acc = accounts[i];
+      var results = await Promise.all([
+        storeGetPromise(settingsKey(acc.id), null),
+        storeGetPromise(tilesKey(acc.id), null),
+        storeGetPromise(recentsKey(acc.id), null)
+      ]);
+      dataByAccount[acc.id] = { settings: results[0], tiles: results[1], recents: results[2] };
+    }
+    var payload = {
+      app: "indax-profile",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      accounts: accounts,
+      activeAccountId: activeAccountId,
+      dataByAccount: dataByAccount
+    };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "indax-perfil.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    portableMsg("Perfil exportado (" + accounts.length + " cuenta(s)) a indax-perfil.json.");
+  }
+  document.getElementById("export-profile").addEventListener("click", function () {
+    exportProfile().catch(function () {
+      portableMsg("No se pudo exportar el perfil.", true);
+    });
+  });
+
+  var importFileInput = document.getElementById("import-file");
+  importFileInput.addEventListener("change", async function () {
+    var file = importFileInput.files && importFileInput.files[0];
+    if (!file) return;
+    try {
+      var payload = JSON.parse(await file.text());
+      if (!payload || payload.app !== "indax-profile" ||
+          !Array.isArray(payload.accounts) || !payload.accounts.length ||
+          typeof payload.dataByAccount !== "object" || !payload.dataByAccount) {
+        throw new Error("formato no válido");
+      }
+      var clean = payload.accounts
+        .map(function (a) {
+          return {
+            id: String((a && a.id) || ""),
+            name: String((a && a.name) || "").slice(0, 30),
+            email: String((a && a.email) || "").slice(0, 60),
+            color: String((a && a.color) || "#34D399")
+          };
+        })
+        .filter(function (a) { return a.id && a.name; });
+      if (!clean.length) throw new Error("sin cuentas válidas");
+      accounts = clean;
+      for (var i = 0; i < accounts.length; i++) {
+        var d = payload.dataByAccount[accounts[i].id] || {};
+        if (d.settings && typeof d.settings === "object") {
+          storeSet(settingsKey(accounts[i].id), mergeSettings(d.settings));
+        }
+        if (Array.isArray(d.tiles)) storeSet(tilesKey(accounts[i].id), d.tiles);
+        if (Array.isArray(d.recents)) storeSet(recentsKey(accounts[i].id), d.recents);
+      }
+      activeAccountId = accounts.some(function (a) { return a.id === payload.activeAccountId; })
+        ? payload.activeAccountId
+        : accounts[0].id;
+      saveAccounts();
+      renderAccounts();
+      tick();
+      loadAccountData(activeAccountId, null);
+      portableMsg("Perfil importado: " + accounts.length + " cuenta(s).");
+    } catch (e) {
+      portableMsg("No se pudo importar: el archivo no es un perfil de Indax válido.", true);
+    }
+    importFileInput.value = "";
   });
 
   /* ---------------- sidebar ---------------- */
