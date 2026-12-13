@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.1] — 2026-12-13
+
+### Añadido
+
+- **Cuentas en la nube** en el mini-backend y en la NTP: registro, login y
+  logout con usuario+contraseña (scrypt, sesiones por token con rate-limit),
+  espacio `user:<nombre>` por cuenta conviviendo con las claves legacy de
+  LAN; cliente con sección «Cuenta en la nube» en la sidebar que alimenta
+  el mismo auto-sync de siempre.
+
+### Verificado
+
+- Paquetes Tauri regenerados con el cliente cloud incluido
+  (deb/rpm/pacman 2,33 MiB, AppImage 77,35 MiB, con `SHA256SUMS.txt`).
+- El `.deb` 0.1.1 instala en un `ubuntu:24.04` limpio vía Docker
+  (ldd resuelve todo, `.desktop` presente).
+- Flujo E2E registro en un dispositivo → login en otro adoptando su perfil.
+
 ## [0.1.0] — 2026-12-13
 
 Primera release. Indax es un navegador con identidad verde menta/esmeralda
