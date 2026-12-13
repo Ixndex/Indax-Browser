@@ -18,6 +18,7 @@ node_modules/
 
 # Mini-backend de sincronización: almacén y clave locales (datos privados)
 sync-server/data/
+sync-server/.env
 
 # Tauri (app-tauri): target de cargo y assets sincronizados/generados
 app-tauri/src-tauri/target/

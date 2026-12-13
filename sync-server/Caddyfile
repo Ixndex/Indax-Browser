@@ -1,0 +1,11 @@
+# Caddyfile — edítalo con TU dominio antes de usar el perfil "tls".
+# Requisito: el DNS de sync.example.com debe resolver a esta máquina
+# y los puertos 80/443 estar abiertos (Caddy obtiene el certificado
+# automáticamente con Let's Encrypt).
+sync.example.com {
+	reverse_proxy indax-sync:8787
+	encode gzip
+	log {
+		output stdout
+	}
+}

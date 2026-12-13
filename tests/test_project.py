@@ -537,6 +537,25 @@ class TestSyncCloudAuth(unittest.TestCase):
                 proc.wait(timeout=5)
 
 
+class TestManagedHosting(unittest.TestCase):
+    """Assets de despliegue gestionado del mini-backend (Docker/compose)."""
+
+    def test_docker_assets_exist_and_are_safe(self):
+        base = ROOT / "sync-server"
+        dockerfile = (base / "Dockerfile").read_text()
+        self.assertIn("FROM node:", dockerfile)
+        self.assertIn("HEALTHCHECK", dockerfile)
+        self.assertIn("USER indax", dockerfile)  # sin root en el contenedor
+        compose = (base / "docker-compose.yml").read_text()
+        self.assertIn("127.0.0.1:8787:8787", compose)  # solo loopback
+        self.assertIn("caddy", compose)
+        self.assertTrue((base / "Caddyfile").exists())
+        self.assertTrue((base / ".env.example").exists())
+        self.assertTrue((base / ".dockerignore").exists())
+        gitignore = (ROOT / ".gitignore").read_text()
+        self.assertIn("sync-server/.env", gitignore)  # secretos fuera de git
+
+
 class TestTauriApp(unittest.TestCase):
     """Alternativa elegida: Tauri ligero multiplataforma (WebView del SO)."""
 

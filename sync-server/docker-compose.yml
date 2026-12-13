@@ -1,0 +1,50 @@
+# Indax Sync — despliegue gestionado.
+#
+# LAN / localhost (por defecto):
+#   docker compose up -d --build
+#   -> servidor en http://127.0.0.1:8787 (solo loopback: invisible desde
+#      la red salvo que lo expongas tú). En la NTP usa esa URL.
+#
+# Con dominio público + HTTPS automático (Caddy):
+#   1) Apunta el DNS de tu dominio (sync.example.com en Caddyfile) a esta
+#      máquina y abre 80/443 en el firewall.
+#   2) docker compose --profile tls up -d --build
+#   -> https://tu-dominio con certificado Let's Encrypt automático.
+#      En la NTP usa la URL https://tu-dominio y entra con tu cuenta.
+#
+# Datos: volumen nombrado indax_data (perfiles, cuentas y claves).
+# Backup: copia ese volumen (docker volume inspect) o su contenido.
+
+services:
+  indax-sync:
+    build: .
+    image: indax-sync:local
+    restart: unless-stopped
+    environment:
+      PORT: "8787"
+      # Descomenta para fijar la clave del perfil legacy "default":
+      # INDAX_SYNC_KEY: "pon-una-clave-buena"
+      # INDAX_PROFILES: "alice:claveA,bea:claveB"
+    volumes:
+      - indax_data:/app/data
+    ports:
+      - "127.0.0.1:8787:8787"
+
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - indax-sync
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  indax_data:
+  caddy_data:
+  caddy_config:

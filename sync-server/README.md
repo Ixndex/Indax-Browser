@@ -84,6 +84,35 @@ puedes exponerlo con HTTPS delante sin compartir una clave de perfil):
 - Recuerda: **en HTTP plano esto es solo para tu LAN**. Para Internet,
   HTTPS delante (arriba) y trata el token como una contraseña.
 
+## Despliegue gestionado (Docker)
+
+Imagen y compose listos para producción doméstica (LAN o VPS):
+
+```bash
+cd sync-server
+docker compose up -d --build      # LAN: http://127.0.0.1:8787 (solo loopback)
+# Con dominio público + HTTPS automático (Caddy):
+#   1) edita Caddyfile con tu dominio y apunta su DNS a esta máquina
+#   2) docker compose --profile tls up -d --build
+```
+
+- El servicio `indax-sync` escucha solo en loopback del host; en modo TLS,
+  Caddy (perfil `tls`) hace de proxy inverso con certificado Let's Encrypt
+  y es lo único expuesto a Internet (80/443).
+- Datos en el volumen nombrado `indax_data` (sobrevive a recrear
+  contenedores; backup = copiar ese volumen). Dentro del contenedor corre
+  como usuario `indax` sin root, con `HEALTHCHECK` a `/health`.
+- Actualizar: `git pull && docker compose up -d --build` (añade
+  `--profile tls` si lo usas).
+- Variables de entorno: ver `.env.example` (no subas tu `.env` real).
+- La imagen también sirve suelta:
+  `docker build -t indax-sync .` +
+  `docker run -p 127.0.0.1:8787:8787 -v indax_data:/app/data indax-sync`.
+
+Verificado: imagen construida y ejercitada (health, registro y PUT de un
+perfil dentro del contenedor) y compose validado con y sin perfil TLS.
+Queda pendiente de cada despliegue real: tu dominio/DNS y abrir 80/443.
+
 ## Conectar Indax
 
 En cualquier variante (extensión/Tauri/Electron/WebKitGTK), la NTP → botón
