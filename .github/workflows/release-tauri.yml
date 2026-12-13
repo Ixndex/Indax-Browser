@@ -99,6 +99,26 @@ jobs:
             npx tauri build ${{ matrix.args }}
           fi
 
+      - name: Crear portables (zip)
+        shell: bash
+        run: |
+          VER=$(node -p "require('./app-tauri/package.json').version")
+          mkdir -p app-tauri/src-tauri/target/release/bundle/portable
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            EXE_OUT="app-tauri/src-tauri/target/release/bundle/portable/Indax_${VER}_windows-x64-portable.zip" \
+            python3 - <<'PY'
+          import glob, os, zipfile
+          exe = sorted(glob.glob("app-tauri/src-tauri/target/**/release/indax.exe", recursive=True))[0]
+          with zipfile.ZipFile(os.environ["EXE_OUT"], "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(exe, "Indax.exe")
+          print("portable:", os.environ["EXE_OUT"])
+          PY
+          elif [ "${{ matrix.os }}" = "macos-latest" ]; then
+            ARCH=$([ "${{ matrix.name }}" = "macos-arm64" ] && echo arm64 || echo x64)
+            (cd app-tauri/src-tauri/target && zip -qr "release/bundle/portable/Indax_${VER}_macos-${ARCH}-portable.zip" "$(dirname "$(find . -path '*/bundle/macos/Indax.app' -print -quit)")/Indax.app")
+          fi
+          ls -lh app-tauri/src-tauri/target/release/bundle/portable/ || true
+
       - name: Subir artefactos del job
         uses: actions/upload-artifact@v4
         with:
@@ -113,6 +133,7 @@ jobs:
             app-tauri/src-tauri/target/**/release/bundle/msi/*.msi
             app-tauri/src-tauri/target/**/release/bundle/dmg/*.dmg
             app-tauri/src-tauri/target/**/release/bundle/macos/*.tar.gz
+            app-tauri/src-tauri/target/**/release/bundle/portable/*.zip
             app-tauri/src-tauri/target/**/release/bundle/**/*.sig
           if-no-files-found: error
 
@@ -156,6 +177,7 @@ jobs:
             artifacts/**/*.exe
             artifacts/**/*.msi
             artifacts/**/*.dmg
+            artifacts/**/*.zip
             artifacts/**/SHA256SUMS.txt
             latest.json
           fail_on_unmatched_files: false
