@@ -9,13 +9,66 @@ body {
   color: var(--indax-text, #E8FFF3);
   font-family: "Times New Roman", "Liberation Serif", Times, serif;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
 }
 
 .mint { color: var(--indax-mint, #34D399); }
+
+/* ---------- rail de cuentas (UI nativa, izquierda) ---------- */
+.ui-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+.account-rail {
+  width: 52px;
+  flex: none;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  background: var(--indax-abyss, #020604);
+  border-right: 1px solid var(--indax-border, rgba(152, 255, 152, 0.14));
+}
+.account-rail button { -webkit-app-region: no-drag; }
+.rail-accounts-ui { display: flex; flex-direction: column; gap: 8px; }
+.rail-avatar {
+  width: 34px; height: 34px;
+  border-radius: 0;
+  border: 2px solid transparent;
+  color: #04120b;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.rail-avatar:hover { border-color: rgba(255, 255, 255, 0.45); }
+.rail-avatar.active { border-color: var(--indax-mint, #34D399); }
+.rail-add-ui {
+  margin-top: auto;
+  width: 34px; height: 34px;
+  border-radius: 0;
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: var(--indax-mint, #34D399);
+  font-size: 20px;
+  font-family: inherit;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.rail-add-ui:hover { border-color: var(--indax-mint, #34D399); }
 
 /* ---------- fila de pestañas ---------- */
 /* Arrastrar la ventana (Windows/macOS usan app-region; Linux, el atributo

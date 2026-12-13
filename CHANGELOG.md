@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.1.9] — 2026-12-13
+
+### Corregido
+
+- **CPU alta en Windows**: los eventos de estado idénticos ya no se
+  reenvían ni se repintan (deduplicación en Rust y en la toolbar: sin
+  reconstruir las pestañas ni recargar favicons por cada evento), el
+  polling de respaldo baja de 800 ms a 2 s y se pausa con la ventana
+  oculta, la medición de RAM se cachea 15 s, el watchdog de descarte
+  pasa a 20 s y el de carga usa backoff y no sondea minimizada. CPU en
+  reposo medida: ~0,1 % (≈2 ticks en 15 s).
+- La persistencia de la UI ahora sí escribe en disco (faltaba crear el
+  directorio de configuración): cuentas y adblock sobreviven reinicios.
+
+### Añadido
+
+- **Bloqueador de anuncios** de serie (Tauri y WebKitGTK): corta la
+  navegación principal a dominios de publicidad, bloquea fetch/XHR/
+  popups a esas redes y elimina sus contenedores (CSS + MutationObserver
+  estrangulado a un rAF por lote). Interruptor en la sidebar de la NTP,
+  con persistencia y aplicación inmediata; verificado con página de
+  prueba (anuncios fuera y petición bloqueada; apagado, todo vuelve).
+- **Rail de cuentas en la UI nativa** (Tauri): franja fija de 52 px a la
+  izquierda de la ventana, siempre visible, con avatares de 34 px; clic
+  para cambiar de cuenta y «+» a la NTP. La lista se persiste en
+  `indax-ui-state.json`, se fusiona desde la NTP y se aplica a cualquier
+  NTP abierta. En WebKitGTK la NTP conserva su rail interior.
+- Sidebar de la NTP más estrecha (362 → 300 px).
+
+### Cambiado
+
+- **Canvas de página**: las pestañas viven en un rectángulo enmarcado
+  (con el rail a la izquierda y un marco de 8 px); ninguna página puede
+  tapar la toolbar ni el rail, ni al redimensionar. En pantalla
+  completa ocupa toda la ventana.
+
+### Verificado
+
+- Capturas: rail nativo con dos cuentas y cambio en ambos sentidos,
+  persistencia tras reinicio, canvas enmarcado sobre NTP y página de
+  prueba, adblock en Tauri y WebKitGTK (on/off), sidebar estrecha.
+- Paquetes 0.1.9 firmados; `.deb` limpio en `ubuntu:24.04` (Docker).
+
 ## [0.1.8] — 2026-12-13
 
 ### Cambiado

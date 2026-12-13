@@ -81,6 +81,13 @@ Pendientes / mejoras futuras
       (cerrar verificado; min/max ejecutan, sin WM en Xvfb no se ven)
 [ x ] Repositorio Ixndex/Indax-Browser PUBLICO (2026-12-13): el updater
       descarga desde sus releases sin auth; endpoint repuntado en 0.1.8
+[ x ] CPU en Windows reducida: dedup de eventos/renders, polling 2 s
+      y pausado oculta, cache RAM 15 s, watchdogs con backoff
+[ x ] Adblocker de serie (Tauri + WebKitGTK) con interruptor en la
+      sidebar, persistido y aplicado en vivo (verificado con una
+      pagina de prueba: anuncios fuera, peticion bloqueada)
+[ x ] Rail de cuentas nativo de 52 px en la UI (Tauri) + sidebar NTP
+      de 362 a 300 px; pagina en canvas enmarcado que no tapa la UI
 [ ] macOS arm64 de la v0.1.8 pendiente: GitHub canceló los jobs por
       falta de capacidad de runners macOS (arm64 y x64 en el 2º run);
       x64 ya subido a mano desde artefactos del run del tag. Al

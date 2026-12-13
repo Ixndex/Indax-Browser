@@ -35,6 +35,68 @@ SEARCH_URL = "https://lite.duckduckgo.com/lite/?q="
 NTP_FILE = ROOT / "extensions/indax-newtab/newtab.html"
 ICON_FILE = ROOT / "assets/icons/indax-128.png"
 
+# --- Adblocker (mismo criterio que en Tauri, ver ADBLOCK_SCRIPT en main.rs):
+# quita contenedores de anuncios y corta fetch/XHR a hosts de publicidad;
+# a nivel de navegación principal decide-policy cancela esos dominios.
+BLOCKED_SUFFIXES = (
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "amazon-adsystem.com", "adsrvr.org", "adnxs.com", "criteo.com",
+    "pubmatic.com", "rubiconproject.com", "taboola.com", "outbrain.com",
+    "smartadserver.com", "scorecardresearch.com", "connect.facebook.net",
+)
+
+
+def is_blocked_host(host):
+    host = (host or "").lower()
+    return any(host == s or host.endswith("." + s) for s in BLOCKED_SUFFIXES)
+
+
+ADBLOCK_JS = r"""
+window.__INDAXA_GTK__ = true;
+(function () {
+  var HOSTS = ['doubleclick.net','googlesyndication.com','googleadservices.com',
+    'amazon-adsystem.com','adsrvr.org','adnxs.com','criteo.com','pubmatic.com',
+    'rubiconproject.com','taboola.com','outbrain.com','smartadserver.com',
+    'scorecardresearch.com','connect.facebook.net','imasdk.googleapis.com'];
+  function blocked(u) {
+    try {
+      var h = new URL(u, location.href).hostname;
+      for (var i = 0; i < HOSTS.length; i++) {
+        if (h === HOSTS[i] || h.slice(-(HOSTS[i].length + 1)) === '.' + HOSTS[i]) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  var SEL = 'ins.adsbygoogle,iframe[src*="doubleclick"],iframe[src*="googlesyndication"],[id^="google_ads_"],[data-ad-slot],[data-google-query-id],[class*="ad-slot"]';
+  var style = document.createElement('style');
+  style.textContent = SEL + '{display:none!important;height:0!important}';
+  function sweep() {
+    try { document.querySelectorAll(SEL).forEach(function (el) { el.remove(); }); } catch (e) {}
+  }
+  function attachStyle() {
+    if (!style.isConnected && document.head) document.head.appendChild(style);
+  }
+  var rafPending = false;
+  try {
+    new MutationObserver(function () {
+      if (document.hidden || rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(function () { rafPending = false; sweep(); });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+  attachStyle();
+  sweep();
+  if (window.fetch) {
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      var u = typeof input === 'string' ? input : (input && input.url);
+      if (u && blocked(u)) return Promise.reject(new TypeError('indax-adblock'));
+      return origFetch.apply(this, arguments);
+    };
+  }
+})();
+"""
+
 
 def load_palette():
     defaults = {
@@ -246,6 +308,27 @@ class IndaxWindow(Gtk.Window):
         settings.set_hardware_acceleration_policy(
             WebKit2.HardwareAccelerationPolicy.ON_DEMAND)
         settings.set_media_playback_requires_user_gesture(False)
+        # Adblocker + marca de variante (la NTP conserva su rail en GTK).
+        try:
+            ucm = view.get_user_content_manager()
+            # En GI 4.1 el 3er argumento son los flags (0 = NONE), no None.
+            ucm.add_script(WebKit2.UserScript(
+                ADBLOCK_JS, WebKit2.UserScriptInjectionTime.START, 0))
+        except Exception as e:  # sin adblocker la app sigue, pero avisa
+            print("[indax] no se pudo inyectar el adblocker:", e, file=sys.stderr)
+
+        def on_decide_policy(_v, decision, decision_type):
+            if decision_type == WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+                try:
+                    req = decision.get_navigation_action().get_request()
+                    if is_blocked_host(urlparse(req.get_uri()).hostname):
+                        decision.ignore()
+                        return True
+                except Exception:
+                    pass
+            return False
+
+        view.connect("decide-policy", on_decide_policy)
         return view
 
     def create_tab(self, url=None, *, load=True):

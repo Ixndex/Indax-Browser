@@ -186,10 +186,50 @@ function stopPolling() {
     pollTimer = null;
   }
 }
-event.listen("indax-tabs", (e) => renderTabs(e.payload))
-  .catch((err) => console.error("listen indax-tabs", err));
-event.listen("indax-nav", (e) => renderNav(e.payload))
-  .catch((err) => console.error("listen indax-nav", err));
+/* Deduplicar renders: reconstruir las pestañas (favicons incluidos) por
+   cada evento idéntico gastaba CPU/IPC en Windows sin cambiar nada. */
+let lastTabsJson = "", lastNavJson = "";
+event.listen("indax-tabs", (e) => {
+  const j = JSON.stringify(e.payload);
+  if (j === lastTabsJson) return;
+  lastTabsJson = j;
+  renderTabs(e.payload);
+}).catch((err) => console.error("listen indax-tabs", err));
+event.listen("indax-nav", (e) => {
+  const j = JSON.stringify(e.payload);
+  if (j === lastNavJson) return;
+  lastNavJson = j;
+  renderNav(e.payload);
+}).catch((err) => console.error("listen indax-nav", err));
+
+/* Rail de cuentas (UI nativa): avatares compactos; clic = cambiar cuenta
+   (el backend persiste y lo aplica a la NTP); «+» abre la NTP para
+   gestionarlas. */
+const railAccountsEl = document.getElementById("rail-accounts-ui");
+function renderRail(payload) {
+  if (!payload || !Array.isArray(payload.accounts)) return;
+  railAccountsEl.innerHTML = "";
+  for (const a of payload.accounts) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rail-avatar" + (a.id === payload.active ? " active" : "");
+    btn.style.background = a.color || "#34D399";
+    btn.textContent = (a.name || "I").charAt(0).toUpperCase();
+    btn.title = a.name + (a.id === payload.active ? " (activa)" : "");
+    btn.setAttribute("aria-label", "Cambiar a la cuenta " + a.name);
+    btn.addEventListener("click", () => {
+      if (a.id !== payload.active) {
+        invoke("set_active_account", { id: a.id }).catch(() => {});
+      }
+    });
+    railAccountsEl.appendChild(btn);
+  }
+}
+invoke("get_accounts").then(renderRail).catch(() => {});
+event.listen("indax-accounts", (e) => renderRail(e.payload))
+  .catch((err) => console.error("listen indax-accounts", err));
+document.getElementById("rail-add-ui").addEventListener("click", () =>
+  invoke("new_tab", { url: null }));
 
 /* Pill de actualización: el backend avisa por evento al encontrar una
    versión nueva (chequeo firmado al arrancar). Pulsar instala y relanza. */
@@ -257,6 +297,7 @@ document.querySelector(".tabsbar").addEventListener("dblclick", (e) => {
    arranque (eventos emitidos antes de registrar los listeners). */
 let lastStateJson = "";
 function pollState() {
+  if (document.hidden) return; // sin IPC con la ventana oculta (CPU)
   invoke("get_state")
     .then((s) => {
       const json = JSON.stringify(s);
@@ -269,4 +310,4 @@ function pollState() {
     .catch(() => {});
 }
 pollState();
-pollTimer = setInterval(pollState, 800);
+pollTimer = setInterval(pollState, 2000);

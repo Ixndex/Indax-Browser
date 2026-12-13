@@ -5,6 +5,23 @@
 (function () {
   "use strict";
 
+  /* WebKitGTK no tiene rail nativo: la NTP conserva el suyo (body.with-rail).
+     En Tauri el rail vive en la toolbar y este queda oculto. */
+  if (window.__INDAXA_GTK__) document.body.classList.add("with-rail");
+
+  /* ¿Corre dentro de la app Tauri? El script inyectado por el backend define
+     __INDAX_ADBLOCK__ en cada webview; en la extensión de navegador no. */
+  function inTauriApp() {
+    try { return typeof __INDAX_ADBLOCK__ !== "undefined"; } catch (e) { return false; }
+  }
+  function reportToRust(path, payload) {
+    if (!inTauriApp()) return;
+    try {
+      window.location.href = "http://indax.internal" + path +
+        "#" + encodeURIComponent(payload);
+    } catch (e) {}
+  }
+
   var ENGINES = {
     duckduckgo: { label: "DuckDuckGo", url: "https://lite.duckduckgo.com/lite/?q=" },
     brave:      { label: "Brave",      url: "https://search.brave.com/search?q=" },
@@ -31,7 +48,8 @@
     bgUrl: "",
     blur: 14,
     accent: "",            // "" = acento de la paleta; si no, hex elegido
-    city: "Madrid"
+    city: "Madrid",
+    adblock: true
   };
 
   var ACCENTS = [
@@ -110,6 +128,7 @@
   var greetingEl = document.getElementById("greeting");
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function tick() {
+    if (document.hidden) return; // pestaña oculta: sin trabajo de reloj
     var now = new Date();
     var h = now.getHours();
     clockEl.textContent = pad(h) + ":" + pad(now.getMinutes());
@@ -127,6 +146,9 @@
   }
   tick();
   setInterval(tick, 15000);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) tick();
+  });
 
   /* ---------------- ajustes: fondo / blur / acento ---------------- */
   var bgimgEl = document.getElementById("bgimg");
@@ -172,6 +194,8 @@
     document.querySelectorAll("#accent-swatches .swatch").forEach(function (btn) {
       btn.classList.toggle("sel", btn.dataset.accent === settings.accent);
     });
+    var adblockToggle = document.getElementById("adblock-toggle");
+    if (adblockToggle) adblockToggle.checked = settings.adblock !== false;
   }
 
   /* Claves por cuenta: cada cuenta tiene sus ajustes, accesos y recientes. */
@@ -283,10 +307,24 @@
     });
   }
 
+  /* Sincroniza la lista ligera de cuentas con el backend (rail de la UI). */
+  function reportAccountsToRust() {
+    reportToRust("/cmd/accounts", JSON.stringify({
+      active: activeAccountId,
+      accounts: accounts.map(function (a) {
+        return { id: a.id, name: a.name || "Invitado", color: a.color || "#34D399" };
+      })
+    }));
+  }
+  function reportAdblockToRust() {
+    reportToRust("/cmd/adblock", settings.adblock !== false ? "on" : "off");
+  }
+
   function saveAccounts() {
     storeSet("indax.accounts", accounts);
     storeSet("indax.activeAccountId", activeAccountId);
     scheduleAutoSync();
+    reportAccountsToRust();
   }
 
   function renderAccounts() {
@@ -364,6 +402,7 @@
   /* Rail izquierdo de iconos: cambiar de cuenta con un clic, + para añadir. */
   var railAccountsEl = document.getElementById("rail-accounts");
   function renderRailAccounts() {
+    if (!document.body.classList.contains("with-rail")) return; // rail nativo en Tauri
     railAccountsEl.innerHTML = "";
     accounts.forEach(function (a) {
       var btn = document.createElement("button");
@@ -1320,6 +1359,43 @@
     loadAccountData(id, null);
   }
 
+  /* El backend (rail de la UI) cambia la cuenta con un clic aquí. Recibe
+     {id,name,color}: si esta NTP aún no la conoce (almacenamiento nuevo),
+     la crea con ajustes por defecto y cambia a ella. Si el arranque aún
+     no cargó las cuentas guardadas, se guarda para aplicarla al cargar. */
+  var pendingAccount = null;
+  var accountsLoaded = false;
+  function applyAccountObject(obj) {
+    var found = null;
+    for (var i = 0; i < accounts.length; i++) {
+      if (accounts[i].id === obj.id) { found = accounts[i]; break; }
+    }
+    if (!found && obj.name) {
+      found = {
+        id: obj.id, name: obj.name,
+        email: obj.email || "", color: obj.color || "#34D399"
+      };
+      accounts.push(found);
+    }
+    if (found && found.id !== activeAccountId) switchToAccount(found.id);
+  }
+  window.__indaxApplyAccount = function (acc) {
+    if (!acc) return;
+    var obj = typeof acc === "string" ? { id: acc } : acc;
+    if (!obj.id) return;
+    if (!accountsLoaded) { pendingAccount = obj; return; }
+    applyAccountObject(obj);
+  };
+
+  var adblockToggleEl = document.getElementById("adblock-toggle");
+  if (adblockToggleEl) {
+    adblockToggleEl.addEventListener("change", function () {
+      settings.adblock = adblockToggleEl.checked;
+      saveSettings();
+      reportAdblockToRust();
+    });
+  }
+
   /* ---------------- arranque ---------------- */
   buildAccentSwatches();
   buildAvatarSwatches();
@@ -1337,6 +1413,14 @@
       renderAccounts();
       tick();
       loadAccountData(activeAccountId, null);
+      accountsLoaded = true;
+      if (pendingAccount) {
+        var p = pendingAccount;
+        pendingAccount = null;
+        applyAccountObject(p);
+      }
+      reportAccountsToRust();
+      reportAdblockToRust();
       storeGet("indax.syncConfig", null, function (savedCfg) {
         if (savedCfg && typeof savedCfg === "object") {
           syncConfig = Object.assign(

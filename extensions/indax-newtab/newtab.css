@@ -13,7 +13,8 @@ html, body { height: 100%; }
 
 body {
   margin: 0;
-  padding-left: 76px; /* hueco para el rail izquierdo de cuentas */
+  padding-left: 0; /* el rail de cuentas vive en la UI nativa (Tauri);
+                      en WebKitGTK se reactiva con body.with-rail */
   background: var(--indax-black);
   color: var(--indax-text);
   font-family: "Times New Roman", "Liberation Serif", Times, serif;
@@ -84,14 +85,17 @@ body[data-bg="forest"] .bgimg {
 .mint { color: var(--indax-mint); }
 code { color: var(--indax-mint-soft); font-family: ui-monospace, "Cascadia Code", monospace; }
 
-/* ---------- rail izquierdo de cuentas ---------- */
+body.with-rail { padding-left: 76px; }
+
+/* ---------- rail izquierdo de cuentas (solo WebKitGTK; en Tauri el
+   rail es parte de la UI nativa y este queda oculto) ---------- */
 .rail-left {
+  display: none;
   position: fixed;
   left: 14px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 45;
-  display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
@@ -134,6 +138,7 @@ code { color: var(--indax-mint-soft); font-family: ui-monospace, "Cascadia Code"
   padding: 0;
 }
 .rail-add:hover { border-color: var(--indax-mint); }
+body.with-rail .rail-left { display: flex; }
 
 /* ---------- topbar ---------- */
 .topbar {
@@ -502,7 +507,7 @@ kbd {
   top: 0;
   right: 0;
   height: 100dvh;
-  width: min(362px, 94vw);
+  width: min(300px, 92vw);
   z-index: 50;
   transform: translateX(105%);
   transition: transform 0.26s ease;
@@ -513,7 +518,7 @@ kbd {
   border-left: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: -18px 0 44px rgba(0, 0, 0, 0.45);
   overflow-y: auto;
-  padding: 18px 20px 26px;
+  padding: 14px 16px 22px;
   scrollbar-width: thin;
   scrollbar-color: var(--indax-elevated) transparent;
 }

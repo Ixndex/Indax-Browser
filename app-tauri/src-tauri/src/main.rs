@@ -23,6 +23,144 @@ use tauri::{
 use url::Url;
 
 const TOOLBAR_H: f64 = 93.0; // alto CSS de tabsbar + addressbar (toolbar.css)
+const RAIL_W: f64 = 52.0; // ancho del rail de cuentas (UI nativa, toolbar.css)
+const FRAME: f64 = 8.0; // marco visible alrededor del canvas de la página
+
+/// Hosts de publicidad/tracking bloqueados también a nivel de navegación
+/// principal (los subrecursos los corta el script inyectado ADBLOCK_SCRIPT).
+const BLOCKED_SUFFIXES: &[&str] = &[
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "amazon-adsystem.com",
+    "adsrvr.org",
+    "adnxs.com",
+    "criteo.com",
+    "pubmatic.com",
+    "rubiconproject.com",
+    "taboola.com",
+    "outbrain.com",
+    "smartadserver.com",
+    "scorecardresearch.com",
+    "connect.facebook.net",
+];
+
+fn is_blocked_host(host: &str) -> bool {
+    let h = host.to_lowercase();
+    BLOCKED_SUFFIXES
+        .iter()
+        .any(|s| h == *s || h.ends_with(&format!(".{s}")))
+}
+
+/// Bloqueador de anuncios inyectado en cada página (y en la NTP, inofensivo):
+/// quita contenedores de anuncios conocidos (CSS + barrido con
+/// MutationObserver estrangulado a un rAF por lote, para no subir la CPU),
+/// y corta fetch/XHR/popups hacia hosts de publicidad. Se activa/desactiva
+/// con window.__indaxSetAdblock y con el valor embebido __INDAX_ADBLOCK__.
+const ADBLOCK_SCRIPT: &str = r##"
+(function () {
+  var HOSTS = ['doubleclick.net','googlesyndication.com','googleadservices.com',
+    'amazon-adsystem.com','adsrvr.org','adnxs.com','criteo.com','pubmatic.com',
+    'rubiconproject.com','taboola.com','outbrain.com','smartadserver.com',
+    'scorecardresearch.com','connect.facebook.net','imasdk.googleapis.com'];
+  function blocked(u) {
+    try {
+      var h = new URL(u, location.href).hostname;
+      for (var i = 0; i < HOSTS.length; i++) {
+        if (h === HOSTS[i] || h.slice(-(HOSTS[i].length + 1)) === '.' + HOSTS[i]) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  var on = (typeof __INDAX_ADBLOCK__ !== 'undefined') ? __INDAX_ADBLOCK__ : true;
+  var liveKnown = null; // lo fija el backend al empezar cada carga
+  var SEL = 'ins.adsbygoogle,iframe[src*="doubleclick"],iframe[src*="googlesyndication"],[id^="google_ads_"],[data-ad-slot],[data-google-query-id],[class*="ad-slot"]';
+  var style = document.createElement('style');
+  style.textContent = SEL + '{display:none!important;height:0!important}';
+  function sweep() {
+    if (!on) return;
+    try {
+      document.querySelectorAll(SEL).forEach(function (el) { el.remove(); });
+    } catch (e) {}
+  }
+  function attachStyle() {
+    if (!style.isConnected && document.head) document.head.appendChild(style);
+  }
+  var rafPending = false;
+  var mo = null;
+  try {
+    mo = new MutationObserver(function () {
+      if (!on || document.hidden || rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(function () { rafPending = false; sweep(); });
+    });
+  } catch (e) {}
+  function observe() {
+    try {
+      if (mo && document.documentElement) {
+        mo.disconnect();
+        if (on) mo.observe(document.documentElement, { childList: true, subtree: true });
+      }
+    } catch (e) {}
+  }
+  window.__indaxSetAdblock = function (v) {
+    on = !!v;
+    liveKnown = on;
+    style.disabled = !on;
+    if (on) { attachStyle(); sweep(); }
+    observe();
+  };
+  attachStyle();
+  sweep();
+  observe();
+  if (window.fetch) {
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      var u = typeof input === 'string' ? input : (input && input.url);
+      if (!u || !blocked(u)) return origFetch.apply(this, arguments);
+      // Carrera tras recargar: el valor embebido es el de creación de la
+      // pestaña; el backend reaplica el vigente al empezar la carga. Si
+      // aún no ha llegado, esperar un pelo (máx. 50 ms) su veredicto
+      // antes de decidir — solo afecta a peticiones a hosts bloqueados.
+      var self = this, args = arguments;
+      if (liveKnown !== null) {
+        return liveKnown
+          ? Promise.reject(new TypeError('indax-adblock'))
+          : origFetch.apply(self, args);
+      }
+      return new Promise(function (resolve, reject) {
+        var t0 = Date.now();
+        (function poll() {
+          if (liveKnown === false) { origFetch.apply(self, args).then(resolve, reject); }
+          else if (liveKnown === true || Date.now() - t0 > 50) {
+            if (on) reject(new TypeError('indax-adblock'));
+            else origFetch.apply(self, args).then(resolve, reject);
+          } else { setTimeout(poll, 2); }
+        })();
+      });
+    };
+  }
+  try {
+    var xo = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (m, u) {
+      this.__indaxUrl = u;
+      return xo.apply(this, arguments);
+    };
+    var xs = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function () {
+      if (on && this.__indaxUrl && blocked(this.__indaxUrl)) { try { this.abort(); } catch (e) {} return; }
+      return xs.apply(this, arguments);
+    };
+  } catch (e) {}
+  try {
+    var wo = window.open;
+    window.open = function (u) {
+      if (on && u && blocked(u)) return null;
+      return wo.apply(this, arguments);
+    };
+  } catch (e) {}
+})();
+"##;
 // Lite en vez de la web principal: la SPA de duckduckgo.com no renderiza
 // en WebKitGTK (página en blanco); Lite es HTML simple, rápido y universal.
 const SEARCH_URL: &str = "https://lite.duckduckgo.com/lite/?q=";
@@ -161,12 +299,45 @@ impl Hist {
     }
 }
 
+#[derive(Clone, Serialize, serde::Deserialize)]
+struct AccountLite {
+    id: String,
+    name: String,
+    #[serde(default)]
+    color: String,
+}
+
+#[derive(Clone, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountsOut {
+    active: String,
+    accounts: Vec<AccountLite>,
+}
+
+#[derive(Clone, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UiStateFile {
+    active_account: String,
+    accounts: Vec<AccountLite>,
+    #[serde(default = "default_true")]
+    adblock: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
 struct Inner {
     views: HashMap<String, Webview>,
     infos: HashMap<String, TabOut>,
     histories: HashMap<String, Hist>,
     last_active: HashMap<String, std::time::Instant>,
     tab_order: Vec<String>, // orden de creación (ciclar con Ctrl+Tab)
+    accounts: Vec<AccountLite>, // cuentas ligeras para el rail de la UI
+    active_account: String,
+    adblock: bool,
+    last_emit_key: String, // deduplicar emit_state (CPU en Windows)
+    ui_path: Option<std::path::PathBuf>,
     ram_cache: (std::time::Instant, u64, u64), // (cuándo, main MB, web MB)
     active: Option<String>,
     counter: u64,
@@ -188,6 +359,15 @@ impl Default for Inner {
             histories: HashMap::new(),
             last_active: HashMap::new(),
             tab_order: Vec::new(),
+            accounts: vec![AccountLite {
+                id: "guest".to_string(),
+                name: "Invitado".to_string(),
+                color: "#34D399".to_string(),
+            }],
+            active_account: "guest".to_string(),
+            adblock: true,
+            last_emit_key: String::new(),
+            ui_path: None,
             ram_cache: (stale, 0, 0),
             active: None,
             counter: 0,
@@ -216,6 +396,107 @@ fn logical_size(app: &AppHandle) -> (f64, f64) {
         size.width as f64 / scale,
         size.height as f64 / scale,
     )
+}
+
+/// Canvas de la página: rectángulo donde vive cada webview de pestaña.
+/// Deja fuera el rail de cuentas (izquierda, UI nativa) y la toolbar
+/// (arriba), con un marco visible alrededor. Así ninguna página puede
+/// tapar la UI. En pantalla completa el canvas ocupa toda la ventana.
+fn content_bounds(app: &AppHandle) -> (LogicalPosition<f64>, LogicalSize<f64>) {
+    let (w, h) = logical_size(app);
+    let fullscreen = app
+        .get_window("main")
+        .map(|win| win.is_fullscreen().unwrap_or(false))
+        .unwrap_or(false);
+    if fullscreen {
+        return (
+            LogicalPosition::new(0.0, 0.0),
+            LogicalSize::new(w, h),
+        );
+    }
+    (
+        LogicalPosition::new(RAIL_W + FRAME, TOOLBAR_H + FRAME),
+        LogicalSize::new(
+            (w - RAIL_W - 2.0 * FRAME).max(0.0),
+            (h - TOOLBAR_H - 2.0 * FRAME).max(0.0),
+        ),
+    )
+}
+
+/// Carga cuentas/adblock persistidos (indax-ui-state.json en config dir).
+fn load_ui_state(app: &AppHandle) {
+    let path = app
+        .path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join("indax-ui-state.json"));
+    let state = app.state::<AppState>();
+    let mut inner = state.0.lock().expect("lock estado");
+    inner.ui_path = path.clone();
+    let Some(path) = path else { return };
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(saved) = serde_json::from_str::<UiStateFile>(&raw) else {
+        return;
+    };
+    if !saved.accounts.is_empty() {
+        inner.accounts = saved
+            .accounts
+            .into_iter()
+            .filter(|a| !a.id.is_empty() && a.id.len() <= 64)
+            .take(24)
+            .collect();
+        if inner.accounts.is_empty() {
+            inner.accounts.push(AccountLite {
+                id: "guest".to_string(),
+                name: "Invitado".to_string(),
+                color: "#34D399".to_string(),
+            });
+        }
+    }
+    if inner
+        .accounts
+        .iter()
+        .any(|a| a.id == saved.active_account)
+    {
+        inner.active_account = saved.active_account;
+    } else {
+        inner.active_account = inner.accounts[0].id.clone();
+    }
+    inner.adblock = saved.adblock;
+}
+
+/// Persiste cuentas/adblock. Llamar con el lock de Inner ya tomado.
+fn persist_ui_state(inner: &Inner) {
+    let Some(path) = &inner.ui_path else { return };
+    let data = UiStateFile {
+        active_account: inner.active_account.clone(),
+        accounts: inner.accounts.clone(),
+        adblock: inner.adblock,
+    };
+    if let Ok(text) = serde_json::to_string(&data) {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(path, text);
+    }
+}
+
+fn accounts_out(inner: &Inner) -> AccountsOut {
+    AccountsOut {
+        active: inner.active_account.clone(),
+        accounts: inner.accounts.clone(),
+    }
+}
+
+/// Ejecuta un script en todas las webviews de pestaña (no en la toolbar).
+fn eval_all_pages(app: &AppHandle, script: &str) {
+    for (_, view) in app.webviews() {
+        if view.label() != "main" {
+            let _ = view.eval(script);
+        }
+    }
 }
 
 fn is_ntp_url(url: &str) -> bool {
@@ -340,7 +621,7 @@ fn read_rss_kb(pid: u32) -> u64 {
 /// cada evento de carga. La atribución exacta por pestaña no existe en
 /// WebKitGTK (procesos compartidos posibles): esto es el total de la app.
 fn memory_totals(inner: &mut Inner) -> (u64, u64) {
-    if inner.ram_cache.0.elapsed() < std::time::Duration::from_secs(5) {
+    if inner.ram_cache.0.elapsed() < std::time::Duration::from_secs(15) {
         return (inner.ram_cache.1, inner.ram_cache.2);
     }
     let self_pid = std::process::id();
@@ -442,6 +723,19 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
 
 fn emit_state(app: &AppHandle) {
     let snap = snapshot(app, false); // no consume el foco: lo consume el poll JS
+    // Deduplicar: las páginas emiten eventos a ráfagas (navegación, título,
+    // SPA…); reenviar snapshots idénticos a la toolbar solo quema CPU/IPC
+    // (en Windows se notaba como consumo constante sin hacer nada).
+    {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        if let Ok(key) = serde_json::to_string(&snap) {
+            if key == inner.last_emit_key {
+                return;
+            }
+            inner.last_emit_key = key;
+        }
+    }
     // OJO (bug histórico): emitir vía get_webview_window("main").emit() no
     // entregaba NADA porque esa ventana no está en ese registro y el
     // `if let` lo descartaba en silencio. emit_to por label sí llega a la
@@ -463,10 +757,10 @@ fn apply_layout(app: &AppHandle) {
             return;
         }
     }
-    let (w, h) = logical_size(app);
+    let (pos, size) = content_bounds(app);
     let rect = Rect {
-        position: Position::Logical(LogicalPosition::new(0.0, TOOLBAR_H)),
-        size: Size::Logical(LogicalSize::new(w, (h - TOOLBAR_H).max(0.0))),
+        position: Position::Logical(pos),
+        size: Size::Logical(size),
     };
     let state = app.state::<AppState>();
     let inner = state.0.lock().expect("lock estado");
@@ -504,14 +798,23 @@ fn spawn_webview(
     id: &str,
     url: &Url,
 ) -> Result<Webview, String> {
-    let (w, h) = logical_size(app);
+    let (pos, size) = content_bounds(app);
     let app_nav = app.clone();
     let id_nav = id.to_string();
     let app_load = app.clone();
     let id_load = id.to_string();
+    let adblock_on = {
+        let state = app.state::<AppState>();
+        let inner = state.0.lock().expect("lock estado");
+        inner.adblock
+    };
+    let page_script = format!(
+        "var __INDAX_ADBLOCK__ = {};\n{}\n{}",
+        adblock_on, SHORTCUT_SCRIPT, ADBLOCK_SCRIPT
+    );
 
     let builder = WebviewBuilder::new(id, WebviewUrl::External(url.clone()))
-        .initialization_script(SHORTCUT_SCRIPT)
+        .initialization_script(&page_script)
         .on_navigation(move |new_url: &Url| {
             // Comandos internos desde el script de atajos (Ctrl+T/W/L en la página).
             if new_url.host_str() == Some("indax.internal") {
@@ -526,6 +829,71 @@ fn spawn_webview(
                         });
                         emit_state(&app_nav);
                     }
+                    return false;
+                }
+                // Sincronización de cuentas (la NTP es la fuente de la
+                // lista; el backend la persiste y la pasa al rail de la UI).
+                if new_url.path() == "/cmd/accounts" {
+                    if let Some(frag) = new_url.fragment() {
+                        let decoded = percent_decode(frag);
+                        if let Ok(incoming) = serde_json::from_str::<AccountsOut>(&decoded) {
+                            let cleaned: Vec<AccountLite> = incoming
+                                .accounts
+                                .into_iter()
+                                .filter(|a| !a.id.is_empty() && a.id.len() <= 64)
+                                .take(24)
+                                .collect();
+                            {
+                                let state = app_nav.state::<AppState>();
+                                let mut inner = state.0.lock().expect("lock estado");
+                                // Fusionar (no reemplazar): una NTP recién
+                                // creada puede reportar solo su subconjunto
+                                // local y no debe borrar cuentas del rail.
+                                for inc in cleaned {
+                                    if let Some(ex) =
+                                        inner.accounts.iter_mut().find(|a| a.id == inc.id)
+                                    {
+                                        if !inc.name.is_empty() {
+                                            ex.name = inc.name;
+                                        }
+                                        if !inc.color.is_empty() {
+                                            ex.color = inc.color;
+                                        }
+                                    } else {
+                                        inner.accounts.push(inc);
+                                    }
+                                }
+                                if inner
+                                    .accounts
+                                    .iter()
+                                    .any(|a| a.id == incoming.active)
+                                {
+                                    inner.active_account = incoming.active.clone();
+                                }
+                                persist_ui_state(&inner);
+                                let out = accounts_out(&inner);
+                                let _ = app_nav.emit_to("main", "indax-accounts", &out);
+                            }
+                        }
+                    }
+                    return false;
+                }
+                // Interruptor del bloqueador (desde el ajuste de la NTP).
+                if new_url.path() == "/cmd/adblock" {
+                    let on = new_url.fragment() == Some("on");
+                    {
+                        let state = app_nav.state::<AppState>();
+                        let mut inner = state.0.lock().expect("lock estado");
+                        inner.adblock = on;
+                        persist_ui_state(&inner);
+                    }
+                    eval_all_pages(
+                        &app_nav,
+                        &format!(
+                            "window.__indaxSetAdblock && window.__indaxSetAdblock({})",
+                            on
+                        ),
+                    );
                     return false;
                 }
                 let app_cmd = app_nav.clone();
@@ -566,6 +934,13 @@ fn spawn_webview(
                 });
                 return false; // cancelar la navegación ficticia
             }
+            // Adblocker a nivel de navegación principal: nunca cargar
+            // dominios de publicidad/tracking como página.
+            if let Some(host) = new_url.host_str() {
+                if is_blocked_host(host) {
+                    return false;
+                }
+            }
             record_navigation(&app_nav, &id_nav, new_url.as_str());
             let u = new_url.to_string();
             let title = title_for_url(&u);
@@ -596,6 +971,43 @@ fn spawn_webview(
             });
             emit_state(&app_load);
 
+            // Adblock según el estado actual del backend (el script
+            // inyectado trae el valor de creación de la pestaña; al
+            // recargar hay que reaplicar el interruptor vigente).
+            if matches!(payload.event(), PageLoadEvent::Started) {
+                let on = {
+                    let state = app_load.state::<AppState>();
+                    let inner = state.0.lock().expect("lock estado");
+                    inner.adblock
+                };
+                let _ = webview.eval(&format!(
+                    "window.__indaxSetAdblock && window.__indaxSetAdblock({})",
+                    on
+                ));
+            }
+
+            // Cuenta activa del rail: la NTP la aplica al cargar (y al
+            // cambiarla con un clic en el rail, vía __indaxApplyAccount).
+            if matches!(payload.event(), PageLoadEvent::Finished) && is_ntp_url(&u) {
+                let active = {
+                    let state = app_load.state::<AppState>();
+                    let inner = state.0.lock().expect("lock estado");
+                    inner
+                        .accounts
+                        .iter()
+                        .find(|a| a.id == inner.active_account)
+                        .cloned()
+                };
+                if let Some(acc) = active {
+                    if let Ok(name_js) = serde_json::to_string(&acc) {
+                        let _ = webview.eval(&format!(
+                            "window.__indaxApplyAccount && window.__indaxApplyAccount({})",
+                            name_js
+                        ));
+                    }
+                }
+            }
+
             // Título real de la página (document.title) al terminar de cargar.
             if matches!(payload.event(), PageLoadEvent::Finished) && !is_ntp_url(&u) {
                 let app_title = app_load.clone();
@@ -614,11 +1026,7 @@ fn spawn_webview(
         });
 
     window
-        .add_child(
-            builder,
-            LogicalPosition::new(0.0, TOOLBAR_H),
-            LogicalSize::new(w, (h - TOOLBAR_H).max(0.0)),
-        )
+        .add_child(builder, pos, size)
         .map_err(|e| e.to_string())
 }
 
@@ -684,8 +1092,17 @@ fn schedule_load_watchdog(app: &AppHandle, id: &str) {
     let app = app.clone();
     let id = id.to_string();
     std::thread::spawn(move || {
-        for _ in 0..15 {
-            std::thread::sleep(std::time::Duration::from_millis(800));
+        // Backoff: sondeos frecuentes solo al principio; y nada de IPC
+        // mientras la ventana está minimizada (CPU en Windows).
+        for delay in [800u64, 800, 800, 800, 2000, 2000, 2000, 2000] {
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+            let minimized = app
+                .get_window("main")
+                .map(|win| win.is_minimized().unwrap_or(false))
+                .unwrap_or(false);
+            if minimized {
+                continue;
+            }
             // ¿sigue existiendo y cargando?
             let (exists, loading) = {
                 let state = app.state::<AppState>();
@@ -804,7 +1221,7 @@ fn discard_tab_inner(app: &AppHandle, id: &str) {
 
 fn spawn_discard_watchdog(app: AppHandle) {
     std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(10));
+        std::thread::sleep(std::time::Duration::from_secs(20));
         let threshold = discard_after();
         let candidates: Vec<String> = {
             let state = app.state::<AppState>();
@@ -1039,6 +1456,41 @@ fn get_state(app: AppHandle) -> StateOut {
     snapshot(&app, true) // el poll JS consume la petición de foco
 }
 
+#[tauri::command]
+fn get_accounts(app: AppHandle) -> AccountsOut {
+    let state = app.state::<AppState>();
+    let inner = state.0.lock().expect("lock estado");
+    accounts_out(&inner)
+}
+
+/// Cambia la cuenta activa desde el rail de la UI: persiste y avisa a las
+/// NTP abiertas (eval __indaxApplyAccount) y a la propia toolbar.
+#[tauri::command]
+fn set_active_account(app: AppHandle, id: String) -> Result<(), String> {
+    let acc = {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        let Some(acc) = inner.accounts.iter().find(|a| a.id == id).cloned() else {
+            return Err("cuenta desconocida".to_string());
+        };
+        inner.active_account = id.clone();
+        persist_ui_state(&inner);
+        let out = accounts_out(&inner);
+        let _ = app.emit_to("main", "indax-accounts", &out);
+        acc
+    };
+    if let Ok(name_js) = serde_json::to_string(&acc) {
+        eval_all_pages(
+            &app,
+            &format!(
+                "window.__indaxApplyAccount && window.__indaxApplyAccount({})",
+                name_js
+            ),
+        );
+    }
+    Ok(())
+}
+
 fn set_updating(app: &AppHandle, on: bool) {
     {
         let state = app.state::<AppState>();
@@ -1185,9 +1637,12 @@ fn main() {
             win_minimize,
             win_toggle_maximize,
             win_close,
-            win_toggle_fullscreen
+            win_toggle_fullscreen,
+            get_accounts,
+            set_active_account
         ])
         .setup(|app| {
+            load_ui_state(app.handle());
             let handle = app.handle().clone();
             if let Some(window) = app.get_window("main") {
                 let h = handle.clone();

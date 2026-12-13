@@ -95,7 +95,8 @@ class TestNewTab(unittest.TestCase):
         for needle in ("cal-grid", "weather-temp", "sidebar", "account-form",
                        "account-list", "blur-range", "city-input",
                        "bg-presets", "accent-swatches", "suggestions",
-                       "rail-left", "rail-add", "rail-accounts"):
+                       "rail-left", "rail-add", "rail-accounts",
+                       "adblock-toggle"):
             self.assertIn(needle, html)
 
     def test_newtab_js_features(self):
@@ -587,7 +588,11 @@ class TestTauriApp(unittest.TestCase):
                        "spawn_webview", "discard_after", "memory_totals",
                        "apply_portable_env", "emit_to",
                        "win_minimize", "win_close", "toggle_fullscreen_inner",
-                       "cycle_tab"):
+                       "cycle_tab", "content_bounds", "RAIL_W",
+                       "ADBLOCK_SCRIPT", "is_blocked_host",
+                       "get_accounts", "set_active_account",
+                       "__indaxApplyAccount", "load_ui_state",
+                       "last_emit_key"):
             self.assertIn(needle, main_rs)
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("canGoBack", toolbar_js)
@@ -595,6 +600,9 @@ class TestTauriApp(unittest.TestCase):
         self.assertIn("indax-update-installing", toolbar_js)
         self.assertIn("win_toggle_maximize", toolbar_js)
         self.assertIn("stopPolling", toolbar_js)
+        self.assertIn("rail-accounts-ui", toolbar_js)
+        self.assertIn("set_active_account", toolbar_js)
+        self.assertIn("lastTabsJson", toolbar_js)  # dedup de renders
         # Regresión del bug de eventos: nada de get_webview_window para emitir
         # (solo debe quedar en comentarios explicativos).
         emit_code = [l for l in main_rs.splitlines()

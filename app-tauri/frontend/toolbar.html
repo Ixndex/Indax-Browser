@@ -9,6 +9,15 @@
   <link rel="stylesheet" href="toolbar.css">
 </head>
 <body>
+  <!-- Rail de cuentas: parte de la UI nativa (siempre visible, 52 px).
+       La página vive en el canvas a su derecha y nunca lo tapa. -->
+  <nav id="account-rail" class="account-rail" aria-label="Cuentas">
+    <div id="rail-accounts-ui" class="rail-accounts-ui"></div>
+    <button id="rail-add-ui" class="rail-add-ui" type="button"
+            title="Gestionar cuentas (página principal)" aria-label="Gestionar cuentas">+</button>
+  </nav>
+
+  <div class="ui-main">
   <div class="tabsbar">
     <div id="tabs" class="tabs" data-tauri-drag-region role="tablist" aria-label="Pestañas"></div>
     <button id="new-tab" class="icon-btn" title="Nueva pestaña (Ctrl+T)" aria-label="Nueva pestaña">+</button>
@@ -51,6 +60,8 @@
     <div class="splash-bar"><div id="splash-fill" class="splash-fill"></div></div>
     <p id="splash-status" class="splash-status">Actualizando…</p>
   </div>
+
+  </div><!-- /.ui-main -->
 
   <script src="toolbar.js"></script>
 </body>
