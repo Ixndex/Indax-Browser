@@ -84,6 +84,31 @@ La CI (`release-tauri.yml`) hace justo esto al pushear un tag `v*`:
 compila en Linux/Windows/macOS, junta las firmas de todas las plataformas,
 genera `latest.json` + `SHA256SUMS.txt` y los sube a la Release del tag.
 
+> **Ojo:** esas releases quedan en el repo **privado**, y el updater de
+> una app instalada no puede descargarlas (GitHub exige auth). Por eso el
+> endpoint configurado apunta al repo **público** `Ixndex/Indax-Releases`:
+> hay que espejar cada release ahí.
+
+## Espejar la release al repo público (Indax-Releases)
+
+El repo público solo publica binarios; el endpoint del updater es
+`https://github.com/Ixndex/Indax-Releases/releases/latest/download/latest.json`.
+Para espejar una versión (con **tu** sesión de `gh`, porque el token del
+codespace de desarrollo solo tiene permiso sobre el repo privado y dará
+403 en el público):
+
+```bash
+gh auth login   # tu cuenta, con permiso en ambos repos
+./scripts/publish-public-release.sh vX.Y.Z
+```
+
+El script descarga los artefactos de la release privada, regenera
+`latest.json` con las URLs públicas, crea/actualiza la release pública y
+verifica el endpoint sin autenticación. Alternativa manual: en
+<https://github.com/Ixndex/Indax-Releases/releases/new> crea el tag,
+pega las notas del `CHANGELOG.md` y sube los 16 archivos (artefactos +
+`.sig` + `latest.json` + `SHA256SUMS.txt`).
+
 ## Problemas frecuentes
 
 - **La pill nunca aparece**: el chequeo es silencioso si falla (mira el log
