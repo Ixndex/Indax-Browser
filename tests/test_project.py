@@ -592,7 +592,8 @@ class TestTauriApp(unittest.TestCase):
                        "ADBLOCK_SCRIPT", "is_blocked_host",
                        "get_accounts", "set_active_account",
                        "__indaxApplyAccount", "load_ui_state",
-                       "last_emit_key", "adcount", "adblock_blocked"):
+                       "last_emit_key", "adcount", "adblock_blocked",
+                       "sweepRoot", "ScaleFactorChanged", "lastReported"):
             self.assertIn(needle, main_rs)
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("canGoBack", toolbar_js)

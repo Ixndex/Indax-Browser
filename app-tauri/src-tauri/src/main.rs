@@ -81,12 +81,20 @@ const ADBLOCK_SCRIPT: &str = r##"
   var liveKnown = null; // lo fija el backend al empezar cada carga
   /* Contador de bloqueos reportado a la toolbar (escudo), estrangulado a
      un aviso cada >=5 s y solo si ha cambiado: coste despreciable. */
-  var blockedCount = 0, lastReported = 0, lastReportAt = 0;
+  var blockedCount = 0, lastReported = 0, lastReportAt = 0, reportTimer = null;
   function reportCount() {
-    var now = Date.now();
-    if (blockedCount === lastReported || now - lastReportAt < 5000) return;
+    if (blockedCount === lastReported) return;
+    var wait = 5000 - (Date.now() - lastReportAt);
+    if (wait > 0) {
+      // Flush diferido: sin esto, los bloqueos tras el primer aviso
+      // quedaban sin reportar para siempre (escudo congelado).
+      if (!reportTimer) {
+        reportTimer = setTimeout(function () { reportTimer = null; reportCount(); }, wait);
+      }
+      return;
+    }
     lastReported = blockedCount;
-    lastReportAt = now;
+    lastReportAt = Date.now();
     try {
       window.location.href = 'http://indax.internal/cmd/adcount#' + blockedCount;
     } catch (e) {}
@@ -95,6 +103,7 @@ const ADBLOCK_SCRIPT: &str = r##"
   var SEL = 'ins.adsbygoogle,iframe[src*="doubleclick"],iframe[src*="googlesyndication"],[id^="google_ads_"],[data-ad-slot],[data-google-query-id],[class*="ad-slot"]';
   var style = document.createElement('style');
   style.textContent = SEL + '{display:none!important;height:0!important}';
+  style.disabled = !on; // si nace apagado, que no oculte nada hasta activarlo
   function sweep() {
     if (!on) return;
     try {
@@ -105,16 +114,50 @@ const ADBLOCK_SCRIPT: &str = r##"
       }
     } catch (e) {}
   }
+  /* Barrido solo del subárbol insertado (no del documento entero en cada
+     Mutación: en páginas con feeds infinitos eso era CPU continua). */
+  function sweepRoot(root) {
+    if (!on || !root || root.nodeType !== 1) return;
+    try {
+      if (root.matches && root.matches(SEL)) {
+        root.remove();
+        noteBlocked(1);
+        return;
+      }
+      if (root.querySelectorAll) {
+        var found = root.querySelectorAll(SEL);
+        if (found.length) {
+          found.forEach(function (el) { el.remove(); });
+          noteBlocked(found.length);
+        }
+      }
+    } catch (e) {}
+  }
   function attachStyle() {
     if (!style.isConnected && document.head) document.head.appendChild(style);
   }
   var rafPending = false;
+  var pendingRoots = null;
   var mo = null;
   try {
-    mo = new MutationObserver(function () {
-      if (!on || document.hidden || rafPending) return;
+    mo = new MutationObserver(function (muts) {
+      if (!on || document.hidden) return;
+      var roots = [];
+      muts.forEach(function (m) {
+        m.addedNodes.forEach(function (n) {
+          if (n.nodeType === 1) roots.push(n);
+        });
+      });
+      if (!roots.length) return;
+      pendingRoots = pendingRoots ? pendingRoots.concat(roots) : roots;
+      if (rafPending) return;
       rafPending = true;
-      requestAnimationFrame(function () { rafPending = false; sweep(); });
+      requestAnimationFrame(function () {
+        rafPending = false;
+        var rs = pendingRoots;
+        pendingRoots = null;
+        if (rs) rs.forEach(sweepRoot);
+      });
     });
   } catch (e) {}
   function observe() {
@@ -216,11 +259,23 @@ window.addEventListener('keydown', function (e) {
    así que se reportan por el mismo canal (el backend registra la URL en
    la pila y cancela la navegación ficticia). */
 (function () {
+  /* Deduplicar + estrangular: las SPA pueden hacer pushState en ráfaga
+     (animaciones, autoscroll); sin esto cada uno era un evento al backend
+     y un repintado de la toolbar. Se reporta como mucho cada 120 ms y
+     solo si la URL cambió desde el último aviso. */
+  var lastReported = '', reportTimer = null;
   function report() {
-    try {
-      window.location.href =
-        'http://indax.internal/cmd/spa#' + encodeURIComponent(window.location.href);
-    } catch (e) {}
+    if (window.location.href === lastReported || reportTimer) return;
+    reportTimer = setTimeout(function () {
+      reportTimer = null;
+      var u = window.location.href;
+      if (u === lastReported) return;
+      lastReported = u;
+      try {
+        window.location.href =
+          'http://indax.internal/cmd/spa#' + encodeURIComponent(u);
+      } catch (e) {}
+    }, 120);
   }
   ['pushState', 'replaceState'].forEach(function (k) {
     var orig = history[k];
@@ -643,7 +698,7 @@ fn read_rss_kb(pid: u32) -> u64 {
 }
 
 /// (main MB, web MB): proceso principal + hijos directos (WebKitWebProcess /
-/// NetworkProcess cuelgan del binario). Cacheado 2 s: snapshot se llama en
+/// NetworkProcess cuelgan del binario). Cacheado 15 s: snapshot se llama en
 /// cada evento de carga. La atribución exacta por pestaña no existe en
 /// WebKitGTK (procesos compartidos posibles): esto es el total de la app.
 fn memory_totals(inner: &mut Inner) -> (u64, u64) {
@@ -700,7 +755,15 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             t
         })
         .collect();
-    tabs.sort_by_key(|t| t.id.clone());
+    // Orden de CREACIÓN (tab_order), no lexicográfico: si no, con ≥10
+    // pestañas "tab-10" se colaba antes que "tab-2" en la barra.
+    let order: std::collections::HashMap<&str, usize> = inner
+        .tab_order
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (id.as_str(), i))
+        .collect();
+    tabs.sort_by_key(|t| order.get(t.id.as_str()).copied().unwrap_or(usize::MAX));
     let (can_go_back, can_go_forward) = inner
         .active
         .as_ref()
@@ -751,7 +814,10 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
 }
 
 fn emit_state(app: &AppHandle) {
-    let snap = snapshot(app, false); // no consume el foco: lo consume el poll JS
+    // Consumir el foco aquí también: si no, el flag quedaba puesto y cada
+    // evento posterior robaba el foco al omnibox (el poll se detiene en
+    // cuanto llegan los eventos). El poll de arranque también lo consume.
+    let snap = snapshot(app, true);
     // Deduplicar: las páginas emiten eventos a ráfagas (navegación, título,
     // SPA…); reenviar snapshots idénticos a la toolbar solo quema CPU/IPC
     // (en Windows se notaba como consumo constante sin hacer nada).
@@ -887,22 +953,12 @@ fn spawn_webview(
                             {
                                 let state = app_nav.state::<AppState>();
                                 let mut inner = state.0.lock().expect("lock estado");
-                                // Fusionar (no reemplazar): una NTP recién
-                                // creada puede reportar solo su subconjunto
-                                // local y no debe borrar cuentas del rail.
-                                for inc in cleaned {
-                                    if let Some(ex) =
-                                        inner.accounts.iter_mut().find(|a| a.id == inc.id)
-                                    {
-                                        if !inc.name.is_empty() {
-                                            ex.name = inc.name;
-                                        }
-                                        if !inc.color.is_empty() {
-                                            ex.color = inc.color;
-                                        }
-                                    } else {
-                                        inner.accounts.push(inc);
-                                    }
+                                // Reemplazar (no fusionar): la NTP reporta
+                                // siempre su lista completa; fusionar hacía
+                                // imposibles los borrados (cuentas fantasma
+                                // que el rail resucitaba al hacer clic).
+                                if !cleaned.is_empty() {
+                                    inner.accounts = cleaned;
                                 }
                                 if inner
                                     .accounts
@@ -1190,6 +1246,8 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
         let state = app.state::<AppState>();
         let mut inner = state.0.lock().expect("lock estado");
         let was_active = inner.active.as_deref() == Some(id);
+        // Vecino en orden de creación (antes: clave arbitraria del HashMap).
+        let pos = inner.tab_order.iter().position(|x| x == id);
         let view = inner.views.remove(id);
         inner.infos.remove(id);
         inner.histories.remove(id);
@@ -1197,7 +1255,15 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
         inner.ad_counts.remove(id);
         inner.tab_order.retain(|x| x != id);
         if was_active {
-            inner.active = inner.infos.keys().next().cloned();
+            inner.active = match pos {
+                Some(0) => inner.tab_order.first().cloned(),
+                Some(i) => inner
+                    .tab_order
+                    .get(i - 1)
+                    .or_else(|| inner.tab_order.first())
+                    .cloned(),
+                None => inner.tab_order.first().cloned(),
+            };
         }
         view
     };
@@ -1246,13 +1312,11 @@ fn discard_tab_inner(app: &AppHandle, id: &str) {
         }
         let view = inner.views.remove(id);
         inner.ad_counts.remove(id);
+        // Marcar descartada si existe info; la webview retirada se cierra
+        // SIEMPRE fuera (antes, los return anticipados dejaban una
+        // webview huérfana visible al quitarla del mapa sin cerrarla).
         if let Some(info) = inner.infos.get_mut(id) {
-            if info.discarded {
-                return;
-            }
             info.discarded = true;
-        } else {
-            return;
         }
         view
     };
@@ -1690,7 +1754,13 @@ fn main() {
             if let Some(window) = app.get_window("main") {
                 let h = handle.clone();
                 window.on_window_event(move |event| {
-                    if let WindowEvent::Resized(_) = event {
+                    // ScaleFactorChanged: al mover la ventana entre
+                    // monitores con distinto DPI hay que reaplicar el
+                    // canvas o queda descuadrado.
+                    if matches!(
+                        event,
+                        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+                    ) {
                         apply_layout(&h);
                     }
                 });

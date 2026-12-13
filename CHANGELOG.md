@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.2.1] — 2026-12-13
+
+### Corregido (caza de bugs)
+
+- **Escudo del adblocker congelado**: el throttle de reportes no tenía
+  envío final, así que tras el primer aviso el conteo ya no se
+  actualizaba. Ahora hay flush diferido (verificado: 1 → 3).
+- **Cuentas fantasma en el rail**: al fusionar listas, una cuenta
+  borrada en la NTP reaparecía en el rail para siempre. La lista del
+  backend ahora se reemplaza con la de la NTP (verificado: borrar
+  «Segunda» quita su avatar y persiste tras reiniciar).
+- **Webview huérfana al descartar**: los returns anticipados de
+  `discard_tab_inner` dejaban la webview fuera del mapa sin cerrar.
+  Ahora se cierra siempre la retirada.
+- **Foco robado por el omnibox**: el flag de foco no se consumía en la
+  ruta de eventos y cada cambio de estado volvía a enfocar la barra.
+- **Orden de pestañas**: el snapshot ordenaba por id como texto
+  (`tab-10` antes que `tab-2`); ahora por orden de creación. Al cerrar
+  la activa se activa la vecina (antes: clave arbitraria del HashMap).
+- **Canvas al cambiar de monitor**: faltaba `ScaleFactorChanged`
+  (distinto DPI dejaba el layout descuadrado).
+- **Ajustes corruptos tumbaban la NTP**: `mergeSettings` no validaba
+  motor/fondo/blur guardados.
+
+### Optimizado
+
+- **Barrido del adblocker por subárbol** insertado (antes: documento
+  entero en cada mutación; en feeds infinitos era CPU continua) en
+  Tauri y WebKitGTK; el CSS inicial respeta el interruptor apagado.
+- **Reportes SPA estrangulados/deduplicados** en el script inyectado
+  (máx. 1 aviso/120 ms y solo si cambió la URL): menos IPC y repintados.
+- El «+» del rail reutiliza la pestaña principal si ya existe.
+
+### Verificado
+
+- Capturas: anuncios dinámicos inyectados por JS eliminados con el
+  escudo subiendo a 3, borrado de cuenta sin fantasma en el rail,
+  reuso de la NTP con el «+», navegación a doubleclick bloqueada en
+  WebKitGTK, descarte automático visible («1 descartada»).
+- Tests 27 Python + 4 Rust; `.deb` limpio en `ubuntu:24.04`.
+
 ## [0.2.0] — 2026-12-13
 
 ### Cambiado

@@ -76,15 +76,39 @@ window.__INDAXA_GTK__ = true;
   function sweep() {
     try { document.querySelectorAll(SEL).forEach(function (el) { el.remove(); }); } catch (e) {}
   }
+  function sweepRoot(root) {
+    if (!root || root.nodeType !== 1) return;
+    try {
+      if (root.matches && root.matches(SEL)) { root.remove(); return; }
+      if (root.querySelectorAll) {
+        root.querySelectorAll(SEL).forEach(function (el) { el.remove(); });
+      }
+    } catch (e) {}
+  }
   function attachStyle() {
     if (!style.isConnected && document.head) document.head.appendChild(style);
   }
   var rafPending = false;
+  var pendingRoots = null;
   try {
-    new MutationObserver(function () {
-      if (document.hidden || rafPending) return;
+    new MutationObserver(function (muts) {
+      if (document.hidden) return;
+      var roots = [];
+      muts.forEach(function (m) {
+        m.addedNodes.forEach(function (n) {
+          if (n.nodeType === 1) roots.push(n);
+        });
+      });
+      if (!roots.length) return;
+      pendingRoots = pendingRoots ? pendingRoots.concat(roots) : roots;
+      if (rafPending) return;
       rafPending = true;
-      requestAnimationFrame(function () { rafPending = false; sweep(); });
+      requestAnimationFrame(function () {
+        rafPending = false;
+        var rs = pendingRoots;
+        pendingRoots = null;
+        if (rs) rs.forEach(sweepRoot);
+      });
     }).observe(document.documentElement, { childList: true, subtree: true });
   } catch (e) {}
   attachStyle();

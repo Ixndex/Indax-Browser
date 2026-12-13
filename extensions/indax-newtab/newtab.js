@@ -1270,7 +1270,15 @@
 
   /* ---------------- datos por cuenta ---------------- */
   function mergeSettings(saved) {
-    return Object.assign({}, DEFAULT_SETTINGS, saved || {});
+    var s = Object.assign({}, DEFAULT_SETTINGS, saved || {});
+    // Saneamiento: un ajuste corrupto/legado no debe romper el arranque
+    // (p. ej. ENGINES[engine] inexistente reventaba afterSettings()).
+    if (!ENGINES[s.engine]) s.engine = DEFAULT_SETTINGS.engine;
+    if (!/^(carbon|midnight|forest|image)$/.test(s.bg || "")) s.bg = DEFAULT_SETTINGS.bg;
+    var b = parseInt(s.blur, 10);
+    s.blur = isNaN(b) ? DEFAULT_SETTINGS.blur : Math.max(0, Math.min(40, b));
+    if (typeof s.adblock === "undefined") s.adblock = true;
+    return s;
   }
 
   /* Carga ajustes/accesos/recientes de una cuenta y los aplica.

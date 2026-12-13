@@ -252,8 +252,12 @@ function renderRail(payload) {
 invoke("get_accounts").then(renderRail).catch(() => {});
 event.listen("indax-accounts", (e) => renderRail(e.payload))
   .catch((err) => console.error("listen indax-accounts", err));
-document.getElementById("rail-add-ui").addEventListener("click", () =>
-  invoke("new_tab", { url: null }));
+document.getElementById("rail-add-ui").addEventListener("click", () => {
+  // Reutilizar la pestaña principal si ya existe (no acumular NTPs).
+  const ntp = lastTabs.find((t) => isNtpUrl(t.url));
+  if (ntp) invoke("switch_tab", { id: ntp.id });
+  else invoke("new_tab", { url: null });
+});
 
 /* Pill de actualización: el backend avisa por evento al encontrar una
    versión nueva (chequeo firmado al arrancar). Pulsar instala y relanza. */
