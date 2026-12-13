@@ -79,10 +79,11 @@ Pendientes / mejoras futuras
 [ x ] Splash de actualización robusto (estado en backend + progreso)
 [ x ] Controles de ventana por comandos Rust + permisos ACL
       (cerrar verificado; min/max ejecutan, sin WM en Xvfb no se ven)
-[ ] Espejar la v0.1.7 (y futuras) a Ixndex/Indax-Releases: el repo ya
-      está creado (público), pero el token del codespace solo puede
-      escribir en el repo privado (403); ejecutar con tu sesión:
-      ./scripts/publish-public-release.sh v0.1.7  (ver docs/UPDATER.md)
+[ x ] Repositorio Ixndex/Indax-Browser PUBLICO (2026-12-13): el updater
+      descarga desde sus releases sin auth; endpoint repuntado en 0.1.8
+[ ] Puente <=0.1.7 (opcional): subir solo latest.json de la v0.1.8 a una
+      release en Indax-Releases para que las 0.1.7 salten solas
+      (dist/bridge/latest.json); si no, actualizacion manual una vez
 [ ] Despliegue público real con dominio propio (requiere tu DNS/VPS:
       la plantilla está verificada en local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web

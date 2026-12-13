@@ -84,30 +84,19 @@ La CI (`release-tauri.yml`) hace justo esto al pushear un tag `v*`:
 compila en Linux/Windows/macOS, junta las firmas de todas las plataformas,
 genera `latest.json` + `SHA256SUMS.txt` y los sube a la Release del tag.
 
-> **Ojo:** esas releases quedan en el repo **privado**, y el updater de
-> una app instalada no puede descargarlas (GitHub exige auth). Por eso el
-> endpoint configurado apunta al repo **público** `Ixndex/Indax-Releases`:
-> hay que espejar cada release ahí.
+El endpoint del updater es
+`https://github.com/Ixndex/Indax-Browser/releases/latest/download/latest.json`
+(el repo es público, así que no hace falta espejar en ningún sitio).
 
-## Espejar la release al repo público (Indax-Releases)
-
-El repo público solo publica binarios; el endpoint del updater es
-`https://github.com/Ixndex/Indax-Releases/releases/latest/download/latest.json`.
-Para espejar una versión (con **tu** sesión de `gh`, porque el token del
-codespace de desarrollo solo tiene permiso sobre el repo privado y dará
-403 en el público):
-
-```bash
-gh auth login   # tu cuenta, con permiso en ambos repos
-./scripts/publish-public-release.sh vX.Y.Z
-```
-
-El script descarga los artefactos de la release privada, regenera
-`latest.json` con las URLs públicas, crea/actualiza la release pública y
-verifica el endpoint sin autenticación. Alternativa manual: en
-<https://github.com/Ixndex/Indax-Releases/releases/new> crea el tag,
-pega las notas del `CHANGELOG.md` y sube los 16 archivos (artefactos +
-`.sig` + `latest.json` + `SHA256SUMS.txt`).
+> **Puente desde <=0.1.7:** esas versiones consultan el endpoint antiguo
+> (`Ixndex/Indax-Releases`), pensado cuando el código era privado. Para
+> que una instalación 0.1.7 salte sola a la 0.1.8 basta subir **un solo
+> fichero** (`latest.json`, generado en cada release) a una release
+> v0.1.8 en Indax-Releases: sus URLs pueden apuntar a los artefactos del
+> repo público (la firma se verifica igual). Si no, actualización manual
+> una vez a la 0.1.8 y a partir de ahí el endpoint ya es el correcto.
+> El script `scripts/publish-public-release.sh` sigue sirviendo para
+> espejar releases completas en Indax-Releases si se quiere redundancia.
 
 ## Problemas frecuentes
 

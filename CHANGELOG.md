@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.1.8] — 2026-12-13
+
+### Cambiado
+
+- **El repositorio `Ixndex/Indax-Browser` pasa a público** y el updater
+  descarga las actualizaciones directamente de sus releases
+  (`releases/latest/download/latest.json`), sin espejar en
+  `Indax-Releases` ni necesitar autenticación. `make-latest-json.mjs`
+  genera ya las URLs contra este repo.
+- Auditado el historial antes de abrirlo: la clave privada de firma
+  nunca se commiteó (vive solo en local, gitignored) y no hay secretos
+  en los ficheros versionados.
+
+### Verificado
+
+- Endpoint público sin autenticación devolviendo el `latest.json`
+  firmado de la 0.1.8; paquetes 0.1.8 firmados en Linux; `.deb`
+  instalado en `ubuntu:24.04` limpio vía Docker.
+
+> Las instalaciones <=0.1.7 consultan el endpoint antiguo
+> (Indax-Releases): puente de un fichero o actualización manual una vez
+> (ver `docs/UPDATER.md`).
+
 ## [0.1.7] — 2026-12-13
 
 ### Añadido
