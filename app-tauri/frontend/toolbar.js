@@ -44,10 +44,12 @@ function renderTabs(tabs) {
   tabsEl.innerHTML = "";
   for (const tab of tabs) {
     const el = document.createElement("div");
-    el.className = "tab" + (tab.active ? " active" : "");
+    el.className = "tab" + (tab.active ? " active" : "") +
+      (tab.discarded ? " discarded" : "");
     el.setAttribute("role", "tab");
     el.setAttribute("aria-selected", tab.active ? "true" : "false");
-    el.title = (tab.title || "") + (tab.url ? "\n" + tab.url : "");
+    el.title = (tab.title || "") + (tab.url ? "\n" + tab.url : "") +
+      (tab.discarded ? "\n(Descartada: sin memoria; se recarga al activarla)" : "");
 
     const fav = document.createElement("span");
     if (tab.loading) {
@@ -91,6 +93,17 @@ function renderNav(state) {
   // Estado real de historial (mantenido por el backend Rust, Hist).
   backBtn.disabled = !state.canGoBack;
   forwardBtn.disabled = !state.canGoForward;
+  // RAM aproximada de la app (proceso + procesos web, Linux) y descartes.
+  const ramEl = document.getElementById("ram-indicator");
+  if (ramEl && typeof state.ramTotalMb === "number") {
+    const disc = state.discardedCount
+      ? " · " + state.discardedCount + " descartada(s)" : "";
+    ramEl.textContent = "RAM ~" + state.ramTotalMb + " MB" + disc;
+    ramEl.title =
+      "Proceso principal: " + state.ramMainMb + " MB · Procesos web: " +
+      state.ramWebMb + " MB\nLas pestañas inactivas se descartan solas " +
+      "tras un rato para liberar memoria (se recargan al volver a ellas).";
+  }
   reloadBtn.textContent = state.loading ? "×" : "⟳";
   reloadBtn.title = state.loading ? "Recargar" : "Recargar (Ctrl+R)";
   if (document.activeElement !== omnibox) {

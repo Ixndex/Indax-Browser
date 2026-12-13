@@ -23,6 +23,12 @@
  *   INDAX_SYNC_DATA   ruta base del almacén "default"
  *                     (defecto ./data/profile-store.json); los demás
  *                     perfiles viven en ./data/profiles/<nombre>.json
+ *   INDAX_SYNC_TLS_CERT / INDAX_SYNC_TLS_KEY
+ *                     Si se dan AMBAS rutas, el servidor escucha por
+ *                     HTTPS con ese certificado (ej. tras un proxy como
+ *                     Caddy, o un certificado autofirmado para tu LAN:
+ *                     openssl req -x509 -newkey rsa:2048 -keyout key.pem
+ *                     -out cert.pem -days 365 -nodes -subj "/CN=indax-sync")
  *
  * Endpoints:
  *   GET  /health                    -> { ok, service, version, profiles[] }
@@ -34,6 +40,7 @@
  * a Internet sin un proxy HTTPS delante. Ver README.md de esta carpeta.
  */
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -194,8 +201,16 @@ function isValidProfile(p) {
     typeof p.dataByAccount === "object" && p.dataByAccount !== null;
 }
 
-/* --- servidor --- */
-const server = http.createServer((req, res) => {
+/* --- servidor (HTTP, o HTTPS si hay certificado+clave) --- */
+const TLS_CERT = process.env.INDAX_SYNC_TLS_CERT || "";
+const TLS_KEY = process.env.INDAX_SYNC_TLS_KEY || "";
+if (Boolean(TLS_CERT) !== Boolean(TLS_KEY)) {
+  console.error("[indax-sync] INDAX_SYNC_TLS_CERT e INDAX_SYNC_TLS_KEY deben ir juntos");
+  process.exit(2);
+}
+const USE_TLS = Boolean(TLS_CERT && TLS_KEY);
+
+function requestHandler(req, res) {
   const url = new URL(req.url, "http://localhost");
 
   if (req.method === "OPTIONS") {
@@ -282,14 +297,21 @@ const server = http.createServer((req, res) => {
   }
 
   return sendJson(res, 404, { error: "ruta no encontrada (usa /health o /profile)" });
-});
+}
+
+const server = USE_TLS
+  ? https.createServer(
+      { cert: fs.readFileSync(TLS_CERT), key: fs.readFileSync(TLS_KEY) },
+      requestHandler)
+  : http.createServer(requestHandler);
+const SCHEME = USE_TLS ? "https" : "http";
 
 server.listen(PORT, HOST, () => {
-  console.log(`Indax Sync escuchando en http://${HOST}:${PORT}`);
+  console.log(`Indax Sync escuchando en ${SCHEME}://${HOST}:${PORT}`);
   for (const ifaces of Object.values(os.networkInterfaces())) {
     for (const iface of ifaces || []) {
       if (iface.family === "IPv4" && !iface.internal) {
-        console.log(`  LAN: http://${iface.address}:${PORT}`);
+        console.log(`  LAN: ${SCHEME}://${iface.address}:${PORT}`);
       }
     }
   }

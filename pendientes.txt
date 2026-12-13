@@ -38,6 +38,12 @@ Pendientes / mejoras futuras
 [ x ] Servidor multi-perfil: una clave y un almacén aislado por
       persona en el mismo mini-backend local (add-profile por CLI,
       verificado con aislamiento A/B entre dos navegadores)
+[ x ] HTTPS opcional en el mini-backend (INDAX_SYNC_TLS_CERT/KEY;
+      ojo: con autofirmado los clientes lo rechazan, para uso real
+      poner un proxy HTTPS con certificado válido delante)
+[ x ] Control de RAM en Tauri: descarte automático de pestañas
+      inactivas (defecto 120 s) + medidor de RAM en la toolbar;
+      verificado con capturas (724 -> 551 MB al descartar/reactivar)
 [ ] Sincronización en la nube / cuentas reales con login (por encima
       del backend local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web

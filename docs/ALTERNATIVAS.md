@@ -71,7 +71,11 @@ es el mismo; Tauri gana en empaquetado y en multiplataforma.
   interceptada por el backend; Ctrl+L además devuelve el foco nativo a la
   toolbar). El estado de atrás/adelante se mantiene en Rust (pila +
   índice por pestaña, con tests unitarios); las navegaciones SPA con
-  pushState pueden desincronizarlo.
+  pushState pueden desincronizarlo. Las pestañas inactivas se descartan
+  solas tras 120 s por defecto (`INDAX_DISCARD_AFTER_SECS`)
+  liberando su webview/memoria, y se recargan al volver a ellas (el estado
+  de formularios no se conserva, como en Chrome); la toolbar muestra la
+  RAM total aproximada de la app.
   El título de pestaña se obtiene con `document.title` al cargar. El estado
   llega por eventos (`emit_to("main", …)`): el bug histórico era emitir vía
   `get_webview_window("main")`, que devuelve `None` para la ventana de

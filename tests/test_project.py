@@ -363,6 +363,76 @@ class TestSyncServerMultiProfile(unittest.TestCase):
                 proc.wait(timeout=5)
 
 
+class TestSyncServerHttps(unittest.TestCase):
+    """HTTPS opcional del mini-backend con certificado autofirmado."""
+
+    @unittest.skipUnless(shutil.which("node") and shutil.which("openssl"),
+                         "node/openssl no disponibles")
+    def test_https_roundtrip(self):
+        import ssl
+        import time
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        base = f"https://127.0.0.1:{port}"
+        ctx = ssl._create_unverified_context()  # cert autofirmado de test
+        profile = {
+            "app": "indax-profile", "version": 1,
+            "accounts": [{"id": "guest", "name": "TLS", "email": "",
+                          "color": "#34D399"}],
+            "activeAccountId": "guest", "dataByAccount": {},
+        }
+
+        def req(method, path, headers=None, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            r = urllib.request.Request(base + path, data=data, method=method,
+                                         headers=headers or {})
+            try:
+                with urllib.request.urlopen(r, timeout=5, context=ctx) as resp:
+                    return resp.status, json.loads(resp.read().decode())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cert = Path(tmp) / "cert.pem"
+            key = Path(tmp) / "key.pem"
+            subprocess.run(
+                ["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                 "-keyout", str(key), "-out", str(cert), "-days", "1",
+                 "-nodes", "-subj", "/CN=indax-sync"],
+                capture_output=True, timeout=60, check=True)
+            env = dict(os.environ, PORT=str(port),
+                       INDAX_SYNC_KEY="clave-tls",
+                       INDAX_SYNC_TLS_CERT=str(cert),
+                       INDAX_SYNC_TLS_KEY=str(key),
+                       INDAX_SYNC_DATA=str(Path(tmp) / "store.json"))
+            env.pop("IND" + "AX_PROFILES", None)
+            proc = subprocess.Popen(
+                ["node", str(ROOT / "sync-server/server.mjs")], env=env,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                deadline = time.time() + 10
+                while time.time() < deadline:
+                    try:
+                        code, body = req("GET", "/health")
+                        break
+                    except Exception:
+                        time.sleep(0.2)
+                else:
+                    self.fail("el servidor HTTPS no respondió")
+                self.assertEqual((code, body["profiles"]), (200, ["default"]))
+                h = {"x-indax-key": "clave-tls",
+                     "content-type": "application/json"}
+                code, body = req("PUT", "/profile",
+                                 {**h, "x-indax-base-rev": "0"}, profile)
+                self.assertEqual((code, body["rev"]), (200, 1))
+                code, body = req("GET", "/profile", h)
+                self.assertEqual(body["profile"]["accounts"][0]["name"], "TLS")
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+
 class TestTauriApp(unittest.TestCase):
     """Alternativa elegida: Tauri ligero multiplataforma (WebView del SO)."""
 
@@ -389,10 +459,12 @@ class TestTauriApp(unittest.TestCase):
         main_rs = (self.BASE / "src-tauri/src/main.rs").read_text()
         for needle in ("add_child", "get_window", "eval_with_callback", "new_tab",
                        "indax.internal", "set_focus", "initialization_script",
-                       "can_go_back", "record_navigation", "emit_to"):
+                       "can_go_back", "record_navigation", "emit_to",
+                       "spawn_webview", "discard_after", "memory_totals"):
             self.assertIn(needle, main_rs)
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("canGoBack", toolbar_js)
+        self.assertIn("ramTotalMb", toolbar_js)
         self.assertIn("stopPolling", toolbar_js)
         # Regresión del bug de eventos: nada de get_webview_window para emitir
         # (solo debe quedar en comentarios explicativos).

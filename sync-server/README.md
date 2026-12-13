@@ -41,6 +41,25 @@ INDAX_PROFILES="alice:claveA,bea:claveB" node server.mjs
 permisos 600; `INDAX_PROFILES` gana en caso de duplicado, y
 `INDAX_SYNC_KEY` sigue siendo la clave del perfil `default`.)
 
+### HTTPS opcional
+
+Con `INDAX_SYNC_TLS_CERT` e `INDAX_SYNC_TLS_KEY` (ambas rutas) el servidor
+escucha por **HTTPS** en vez de HTTP:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem \
+  -days 365 -nodes -subj "/CN=indax-sync"
+INDAX_SYNC_TLS_CERT=cert.pem INDAX_SYNC_TLS_KEY=key.pem node server.mjs
+```
+
+Ojo: un certificado **autofirmado** será rechazado por los clientes
+(Chrome/WebKitGTK no confían en él y el `fetch` de sincronización fallará).
+Sirve para ensayar el transporte, pero para usarlo de verdad necesitas un
+certificado válido: lo habitual es poner el servidor detrás de un proxy
+HTTPS (Caddy, Nginx, Tailscale…) con un certificado real y dar esa URL en
+la NTP. En modo HTTPS la URL configurada en cada dispositivo debe ser
+`https://…`.
+
 ## Conectar Indax
 
 En cualquier variante (extensión/Tauri/Electron/WebKitGTK), la NTP → botón

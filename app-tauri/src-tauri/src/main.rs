@@ -50,6 +50,7 @@ struct TabOut {
     url: String,
     loading: bool,
     active: bool,
+    discarded: bool, // sin webview (memoria liberada); se recrea al activarla
 }
 
 #[derive(Clone, Serialize)]
@@ -60,6 +61,10 @@ struct NavOut {
     focus_address: bool, // el JS lo consume (poll) y enfoca el omnibox
     can_go_back: bool,
     can_go_forward: bool,
+    ram_total_mb: u64,
+    ram_main_mb: u64,
+    ram_web_mb: u64,
+    discarded_count: u64,
 }
 
 #[derive(Clone, Serialize)]
@@ -127,6 +132,8 @@ struct Inner {
     views: HashMap<String, Webview>,
     infos: HashMap<String, TabOut>,
     histories: HashMap<String, Hist>,
+    last_active: HashMap<String, std::time::Instant>,
+    ram_cache: (std::time::Instant, u64, u64), // (cuándo, main MB, web MB)
     active: Option<String>,
     counter: u64,
     pending_focus: bool, // petición de enfocar el omnibox (Ctrl+L en una página)
@@ -134,10 +141,15 @@ struct Inner {
 
 impl Default for Inner {
     fn default() -> Self {
+        let stale = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(10))
+            .unwrap_or_else(std::time::Instant::now);
         Self {
             views: HashMap::new(),
             infos: HashMap::new(),
             histories: HashMap::new(),
+            last_active: HashMap::new(),
+            ram_cache: (stale, 0, 0),
             active: None,
             counter: 0,
             pending_focus: false,
@@ -245,6 +257,59 @@ fn parse_js_string(res: &str) -> String {
 
 /* ---------------- estado / eventos hacia la toolbar ---------------- */
 
+/* ---------------- medición de RAM (Linux /proc; en otros SO da 0) ---------------- */
+
+fn read_rss_kb(pid: u32) -> u64 {
+    std::fs::read_to_string(format!("/proc/{pid}/status"))
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("VmRSS:"))
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|v| v.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+/// (main MB, web MB): proceso principal + hijos directos (WebKitWebProcess /
+/// NetworkProcess cuelgan del binario). Cacheado 2 s: snapshot se llama en
+/// cada evento de carga. La atribución exacta por pestaña no existe en
+/// WebKitGTK (procesos compartidos posibles): esto es el total de la app.
+fn memory_totals(inner: &mut Inner) -> (u64, u64) {
+    if inner.ram_cache.0.elapsed() < std::time::Duration::from_secs(2) {
+        return (inner.ram_cache.1, inner.ram_cache.2);
+    }
+    let self_pid = std::process::id();
+    let main_kb = read_rss_kb(self_pid);
+    let mut web_kb = 0u64;
+    if let Ok(entries) = std::fs::read_dir("/proc") {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(pid) = name.to_str().and_then(|s| s.parse::<u32>().ok()) else {
+                continue;
+            };
+            if pid == self_pid {
+                continue;
+            }
+            // /proc/<pid>/stat: tras el comm entre paréntesis vienen
+            // estado (índice 0) y ppid (índice 1).
+            let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+                continue;
+            };
+            let Some(close) = stat.rfind(')') else { continue };
+            let mut fields = stat[close + 1..].split_whitespace();
+            let _state = fields.next();
+            let ppid: u32 = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            if ppid == self_pid {
+                web_kb += read_rss_kb(pid);
+            }
+        }
+    }
+    let totals = (main_kb / 1024, web_kb / 1024);
+    inner.ram_cache = (std::time::Instant::now(), totals.0, totals.1);
+    totals
+}
+
 fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
     let state = app.state::<AppState>();
     let mut inner = state.0.lock().expect("lock estado");
@@ -271,6 +336,8 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
         .and_then(|id| inner.histories.get(id))
         .map(|h| (h.can_go_back(), h.can_go_forward()))
         .unwrap_or((false, false));
+    let (ram_main, ram_web) = memory_totals(&mut inner);
+    let discarded_count = inner.infos.values().filter(|t| t.discarded).count() as u64;
     let nav = inner
         .active
         .as_ref()
@@ -281,6 +348,10 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             focus_address: focus,
             can_go_back,
             can_go_forward,
+            ram_total_mb: ram_main + ram_web,
+            ram_main_mb: ram_main,
+            ram_web_mb: ram_web,
+            discarded_count,
         })
         .unwrap_or(NavOut {
             url: String::new(),
@@ -288,6 +359,10 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             focus_address: focus,
             can_go_back,
             can_go_forward,
+            ram_total_mb: ram_main + ram_web,
+            ram_main_mb: ram_main,
+            ram_web_mb: ram_web,
+            discarded_count,
         });
     StateOut { tabs, nav }
 }
@@ -338,31 +413,19 @@ fn update_tab(app: &AppHandle, id: &str, f: impl FnOnce(&mut TabOut)) {
 
 /* ---------------- pestañas ---------------- */
 
-fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String> {
-    // add_child vive en la Window plana (tras el feature `unstable`).
-    let window = app
-        .get_window("main")
-        .ok_or_else(|| "ventana principal no encontrada".to_string())?;
+fn spawn_webview(
+    app: &AppHandle,
+    window: &tauri::Window,
+    id: &str,
+    url: &Url,
+) -> Result<Webview, String> {
     let (w, h) = logical_size(app);
-
-    let counter = {
-        let state = app.state::<AppState>();
-        let mut inner = state.0.lock().expect("lock estado");
-        inner.counter += 1;
-        inner.counter
-    };
-    let id = format!("tab-{counter}");
-    let url = match target.as_deref().map(str::trim) {
-        None | Some("") => ntp_url(app),
-        Some(v) => navigable(app, v),
-    };
-
     let app_nav = app.clone();
-    let id_nav = id.clone();
+    let id_nav = id.to_string();
     let app_load = app.clone();
-    let id_load = id.clone();
+    let id_load = id.to_string();
 
-    let builder = WebviewBuilder::new(id.clone(), WebviewUrl::External(url.clone()))
+    let builder = WebviewBuilder::new(id, WebviewUrl::External(url.clone()))
         .initialization_script(SHORTCUT_SCRIPT)
         .on_navigation(move |new_url: &Url| {
             // Comandos internos desde el script de atajos (Ctrl+T/W/L en la página).
@@ -447,13 +510,32 @@ fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String>
             }
         });
 
-    let view = window
+    window
         .add_child(
             builder,
             LogicalPosition::new(0.0, TOOLBAR_H),
             LogicalSize::new(w, (h - TOOLBAR_H).max(0.0)),
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+}
+
+fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String> {
+    // add_child vive en la Window plana (tras el feature `unstable`).
+    let window = app
+        .get_window("main")
+        .ok_or_else(|| "ventana principal no encontrada".to_string())?;
+    let counter = {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        inner.counter += 1;
+        inner.counter
+    };
+    let id = format!("tab-{counter}");
+    let url = match target.as_deref().map(str::trim) {
+        None | Some("") => ntp_url(app),
+        Some(v) => navigable(app, v),
+    };
+    let view = spawn_webview(app, &window, &id, &url)?;
 
     {
         let state = app.state::<AppState>();
@@ -467,11 +549,15 @@ fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String>
                 url: url.to_string(),
                 loading: true,
                 active: true,
+                discarded: false,
             },
         );
         inner
             .histories
             .insert(id.clone(), Hist::new(url.to_string()));
+        inner
+            .last_active
+            .insert(id.clone(), std::time::Instant::now());
         inner.active = Some(id.clone());
     }
     apply_layout(app);
@@ -545,6 +631,7 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
         let view = inner.views.remove(id);
         inner.infos.remove(id);
         inner.histories.remove(id);
+        inner.last_active.remove(id);
         if was_active {
             inner.active = inner.infos.keys().next().cloned();
         }
@@ -565,6 +652,78 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
     }
     apply_layout(app);
     emit_state(app);
+}
+
+/* ---------------- descarte de pestañas (control de RAM) ----------------
+   Las pestañas inactivas se cierran de verdad (su webview/proceso web
+   desaparece) conservando título, URL e historial en Rust. Al volver a
+   ellas se recrean. Es el equivalente a "discard" de Chrome/Edge,
+   automático tras INDAX_DISCARD_AFTER_SECS (defecto 120, clamp 5-3600). */
+
+fn parse_discard_secs(s: &str) -> u64 {
+    s.trim()
+        .parse::<u64>()
+        .map(|v| v.clamp(5, 3600))
+        .unwrap_or(120)
+}
+
+fn discard_after() -> std::time::Duration {
+    let raw = std::env::var(concat!("IND", "AX_DISCARD_AFTER_SECS"))
+        .unwrap_or_else(|_| "120".to_string());
+    std::time::Duration::from_secs(parse_discard_secs(&raw))
+}
+
+fn discard_tab_inner(app: &AppHandle, id: &str) {
+    let removed = {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        if inner.active.as_deref() == Some(id) {
+            return; // nunca se descarta la activa
+        }
+        let view = inner.views.remove(id);
+        if let Some(info) = inner.infos.get_mut(id) {
+            if info.discarded {
+                return;
+            }
+            info.discarded = true;
+        } else {
+            return;
+        }
+        view
+    };
+    if let Some(view) = removed {
+        let _ = view.close();
+    }
+    emit_state(app);
+}
+
+fn spawn_discard_watchdog(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        let threshold = discard_after();
+        let candidates: Vec<String> = {
+            let state = app.state::<AppState>();
+            let inner = state.0.lock().expect("lock estado");
+            inner
+                .infos
+                .iter()
+                .filter(|(id, info)| {
+                    inner.active.as_deref() != Some(id.as_str())
+                        && !info.discarded
+                        && !info.loading
+                        && inner
+                            .last_active
+                            .get(*id)
+                            .map(|t| t.elapsed() >= threshold)
+                            .unwrap_or(false)
+                })
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        for id in candidates {
+            discard_tab_inner(&app, &id);
+        }
+    });
 }
 
 fn active_view(app: &AppHandle) -> Option<Webview> {
@@ -602,11 +761,40 @@ fn close_active_tab(app: AppHandle) {
 
 #[tauri::command]
 fn switch_tab(app: AppHandle, id: String) {
+    // Pestaña descartada (sin memoria): recrear su webview con su URL
+    // (el historial de navegación de Rust se conserva).
+    let discarded_url: Option<Url> = {
+        let state = app.state::<AppState>();
+        let inner = state.0.lock().expect("lock estado");
+        match inner.infos.get(&id) {
+            Some(info) if info.discarded => {
+                Some(Url::parse(&info.url).unwrap_or_else(|_| ntp_url(&app)))
+            }
+            _ => None,
+        }
+    };
+    if let Some(url) = discarded_url {
+        if let Some(window) = app.get_window("main") {
+            if let Ok(view) = spawn_webview(&app, &window, &id, &url) {
+                {
+                    let state = app.state::<AppState>();
+                    let mut inner = state.0.lock().expect("lock estado");
+                    inner.views.insert(id.clone(), view);
+                    if let Some(info) = inner.infos.get_mut(&id) {
+                        info.discarded = false;
+                        info.loading = true;
+                    }
+                }
+                schedule_load_watchdog(&app, &id);
+            }
+        }
+    }
     {
         let state = app.state::<AppState>();
         let mut inner = state.0.lock().expect("lock estado");
         if inner.infos.contains_key(&id) {
-            inner.active = Some(id);
+            inner.active = Some(id.clone());
+            inner.last_active.insert(id, std::time::Instant::now());
         }
     }
     apply_layout(&app);
@@ -704,6 +892,7 @@ fn main() {
                 });
             }
             create_tab(&handle, None)?;
+            spawn_discard_watchdog(handle.clone());
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -726,6 +915,15 @@ mod tests {
         h.expect_fwd = true;
         h.record("https://b.test/");
         assert!(h.can_go_back() && !h.can_go_forward());
+    }
+
+    #[test]
+    fn parse_discard_secs_clamps() {
+        use super::parse_discard_secs;
+        assert_eq!(parse_discard_secs("30"), 30);
+        assert_eq!(parse_discard_secs("1"), 5);
+        assert_eq!(parse_discard_secs("99999"), 3600);
+        assert_eq!(parse_discard_secs("xyz"), 120);
     }
 
     #[test]

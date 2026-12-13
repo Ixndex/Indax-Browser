@@ -93,6 +93,16 @@ body {
   color: var(--indax-text, #E8FFF3);
 }
 
+.tab.discarded { opacity: 0.52; }
+.tab.discarded .tab-title { font-style: italic; }
+.ram-indicator {
+  color: var(--indax-text-muted, #5F7D6B);
+  font-size: 11.5px;
+  padding: 0 4px 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- fila de dirección ---------- */
 .addressbar {
   display: flex;
