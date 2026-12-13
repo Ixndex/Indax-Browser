@@ -84,13 +84,16 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          # Sin secreto configurado, las variables quedan vacías pero
-          # presentes y el bundler intenta decodificarlas como clave
-          # (falla). Des-setearlas => build sin firmar, que es lo deseado.
+          # Sin secreto: des-setear las variables vacías (si no, el bundler
+          # intenta decodificarlas como clave) y desactivar los artefactos
+          # de updater (con pubkey configurada el bundler exige la privada).
+          # Con secreto: build firmada completa.
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            npx tauri build ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          else
+            npx tauri build ${{ matrix.args }}
           fi
-          npx tauri build ${{ matrix.args }}
 
       - name: Subir artefactos del job
         uses: actions/upload-artifact@v4
