@@ -319,6 +319,10 @@ class IndaxWindow(Gtk.Window):
             return
         self.active_tab = tab
         self.stack.set_visible_child_name(f"tab-{id(tab)}")
+        # Sin esto, una webview añadida con la ventana ya mostrada (p. ej.
+        # al recrear la última pestaña cerrada) no se mapea nunca y la
+        # página carga... en negro. La inicial se salvaba por show_all().
+        tab.view.show()
         for t in self.tabs:
             t.refresh()
         tab.button.show_all()

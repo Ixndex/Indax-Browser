@@ -561,14 +561,41 @@
     if (syncInFlight) return;
     syncInFlight = true;
     try {
+      var payload = await buildProfilePayload();
+      var localHash = hashPayload(payload);
+      var localUnchanged = !!syncConfig.lastHash && syncConfig.lastHash === localHash;
+
+      // Push-first (optimización): con rev conocida y cambios locales se
+      // sube directamente sin el GET previo; el servidor valida la
+      // base-rev y un 409 cae al flujo GET de abajo (gana el servidor).
+      if (manual && syncConfig.lastRev != null && !localUnchanged) {
+        var fastPut = await fetch(url + "/profile", {
+          method: "PUT",
+          headers: {
+            "x-indax-key": key,
+            "content-type": "application/json",
+            "x-indax-base-rev": String(syncConfig.lastRev)
+          },
+          body: JSON.stringify(payload)
+        });
+        if (fastPut.status === 401) throw new Error("Clave no válida");
+        if (fastPut.ok) {
+          var fastJson = await fastPut.json();
+          syncConfig.lastRev = fastJson.rev;
+          syncConfig.lastHash = localHash;
+          saveSyncConfig();
+          syncMsg("Sincronizado: cambios enviados al servidor (rev " + fastJson.rev + ").");
+          return;
+        }
+        if (fastPut.status !== 409) throw new Error("Servidor: HTTP " + fastPut.status);
+        // 409: continuar con el GET para aplicar la copia del servidor.
+      }
+
       var res = await fetch(url + "/profile", { headers: { "x-indax-key": key } });
       if (res.status === 401) throw new Error("Clave no válida");
       if (!res.ok) throw new Error("Servidor: HTTP " + res.status);
       var remote = await res.json();
       var serverRev = remote.rev || 0;
-      var payload = await buildProfilePayload();
-      var localHash = hashPayload(payload);
-      var localUnchanged = !!syncConfig.lastHash && syncConfig.lastHash === localHash;
 
       var factory = isFactoryProfile(payload);
       if (remote.profile && serverRev !== syncConfig.lastRev &&

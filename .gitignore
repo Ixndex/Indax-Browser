@@ -16,6 +16,10 @@ __pycache__/
 # Dependencias JS (npm)
 node_modules/
 
+# Clave de firma del updater de Tauri (¡la privada NUNCA al repo!)
+*.key
+*.key.pub
+
 # Mini-backend de sincronización: almacén y clave locales (datos privados)
 sync-server/data/
 sync-server/.env
@@ -26,3 +30,6 @@ app-tauri/src-tauri/gen/
 app-tauri/src-tauri/icons/icon.png
 app-tauri/frontend/newtab/
 app-tauri/frontend/indax.css
+
+# Cache que Chrome genera junto al tema al cargarlo como extension
+theme/Cached Theme.pak

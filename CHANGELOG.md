@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.1.2] — 2026-12-13
+
+### Añadido
+
+- **Auto-actualización firmada** (Tauri): chequeo al arrancar contra
+  `latest.json` de las releases, pill «⬆ Actualizar a vX» en la toolbar e
+  instalación con verificación de firma y relanzado (en Linux aplica a la
+  AppImage; ver `docs/UPDATER.md`).
+- **CI multiplataforma** (`.github/workflows/release-tauri.yml`): builds
+  de Linux, Windows y macOS (arm64 + x64) en cada tag `v*`, con publicación
+  de artefactos + `latest.json` + SHA256SUMS en la Release.
+
+### Optimizado
+
+- Sincronización push-first: con rev conocida y cambios locales se sube
+  directamente sin el GET previo (una petición menos por auto-sync; el
+  servidor valida la base-rev y un 409 baja la copia ganadora).
+
+### Corregido
+
+- WebKitGTK: la pestaña recreada tras cerrar la última se quedaba en negro
+  (la webview no se mapeaba); ahora se muestra explícitamente al
+  crearla/activarla.
+
+### Verificado
+
+- Paquetes 0.1.2 firmados (deb/rpm/pacman 3,58 MiB, AppImage 78,49 MiB)
+  con `SHA256SUMS.txt`; `.deb` instalado en `ubuntu:24.04` limpio (Docker).
+- Caza de bugs con capturas: extensión de Chrome (cuentas vía
+  `chrome.storage`, ciudad inválida con mensaje de error), WebKitGTK
+  (navegación y Ctrl+W) y resize de ventana en Tauri.
+
 ## [0.1.1] — 2026-12-13
 
 ### Añadido

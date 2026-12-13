@@ -55,6 +55,9 @@ Pendientes / mejoras futuras
       (usuario sin root + healthcheck) y compose (puerto solo-loopback)
       con perfil TLS de Caddy para HTTPS automático con tu dominio;
       imagen y compose verificados en este entorno
+[ x ] Auto-updater firmado en Tauri (chequeo al arrancar, pill en la
+      toolbar, install con verificación) + script latest.json
+[ x ] CI release-tauri.yml: builds Linux/Windows/macOS al etiquetar v*
 [ ] Despliegue público real con dominio propio (requiere tu DNS/VPS:
       la plantilla está verificada en local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web

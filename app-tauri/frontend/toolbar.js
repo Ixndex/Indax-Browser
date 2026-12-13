@@ -150,6 +150,24 @@ event.listen("indax-tabs", (e) => { stopPolling(); renderTabs(e.payload); })
 event.listen("indax-nav", (e) => { stopPolling(); renderNav(e.payload); })
   .catch((err) => console.error("listen indax-nav", err));
 
+/* Pill de actualización: el backend avisa por evento al encontrar una
+   versión nueva (chequeo firmado al arrancar). Pulsar instala y relanza. */
+const updatePill = document.getElementById("update-pill");
+event.listen("indax-update", (e) => {
+  const v = e.payload && e.payload.version;
+  updatePill.textContent = "⬆ Actualizar a v" + (v || "nueva");
+  updatePill.hidden = false;
+}).catch((err) => console.error("listen indax-update", err));
+updatePill.addEventListener("click", () => {
+  updatePill.disabled = true;
+  updatePill.textContent = "Actualizando…";
+  invoke("install_update").catch((err) => {
+    console.error("install_update", err);
+    updatePill.disabled = false;
+    updatePill.textContent = "⬆ Actualizar (error, reintentar)";
+  });
+});
+
 /* Respaldo por polling SOLO hasta que llega el primer evento (los
    listeners de arriba lo detienen con stopPolling). Cubre la carrera de
    arranque (eventos emitidos antes de registrar los listeners). */

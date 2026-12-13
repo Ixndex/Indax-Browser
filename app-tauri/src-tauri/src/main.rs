@@ -15,6 +15,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::webview::WebviewBuilder;
+use tauri_plugin_updater::UpdaterExt;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Position, Rect, Size, Webview,
     WebviewUrl, WindowEvent,
@@ -865,10 +866,26 @@ fn get_state(app: AppHandle) -> StateOut {
     snapshot(&app, true) // el poll JS consume la petición de foco
 }
 
+/// Descarga, verifica la firma e instala la actualización disponible;
+/// después relanza la app (en Windows el instalador NSIS reinicia solo).
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    update
+        .download_and_install(|_downloaded, _total| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+    app.restart();
+}
+
 /* ---------------- arranque ---------------- */
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState(Mutex::new(Inner::default())))
         .invoke_handler(tauri::generate_handler![
             new_tab,
@@ -879,7 +896,8 @@ fn main() {
             go_back,
             go_forward,
             reload_tab,
-            get_state
+            get_state,
+            install_update
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -893,6 +911,30 @@ fn main() {
             }
             create_tab(&handle, None)?;
             spawn_discard_watchdog(handle.clone());
+            // Chequeo de actualización en segundo plano al arrancar: si hay
+            // versión nueva se avisa a la toolbar (pill en la tabsbar) y la
+            // instalación solo ocurre si el usuario la acepta expresamente.
+            let upd_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                match upd_handle.updater() {
+                    Ok(updater) => match updater.check().await {
+                        Ok(Some(update)) => {
+                            eprintln!("[indax] actualización disponible: {}", update.version);
+                            let _ = upd_handle.emit_to(
+                                "main",
+                                "indax-update",
+                                serde_json::json!({
+                                    "version": update.version,
+                                    "body": update.body,
+                                }),
+                            );
+                        }
+                        Ok(None) => eprintln!("[indax] sin actualizaciones"),
+                        Err(e) => eprintln!("[indax] chequeo de actualización falló: {e}"),
+                    },
+                    Err(e) => eprintln!("[indax] updater no disponible: {e}"),
+                }
+            });
             Ok(())
         })
         .run(tauri::generate_context!())
