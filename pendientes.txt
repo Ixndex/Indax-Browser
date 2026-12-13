@@ -42,8 +42,10 @@ Pendientes / mejoras futuras
       botones habilitados según posición (verificado E2E con capturas)
 [ ] Tauri: las navegaciones SPA (pushState) pueden desincronizar ese
       historial (solo se cuentan navegaciones del marco principal)
-[ ] Tauri: sustituir el polling de estado (800 ms) por eventos del
-    sistema cuando la build los entregue de forma fiable al JS
+[ x ] Tauri: eventos Rust->JS funcionando — causa raíz: emitir vía
+      get_webview_window("main") devolvía None y descartaba todo en
+      silencio; con emit_to("main") llegan (verificado con badge
+      temporal: tabs/nav xN). El polling queda solo hasta el 1er evento
 [ x ] Empaquetar instaladores Tauri (Linux): .deb de 2,30 MiB
       (deps: libwebkit2gtk-4.1-0 + libgtk-3), .rpm y pacman de
       2,30 MiB, AppImage de 77 MiB verificada arrancando

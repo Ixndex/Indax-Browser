@@ -150,7 +150,9 @@ struct AppState(Mutex<Inner>);
 /* ---------------- utilidades ---------------- */
 
 fn logical_size(app: &AppHandle) -> (f64, f64) {
-    let Some(win) = app.get_webview_window("main") else {
+    // Ojo: get_webview_window("main") devuelve None para la ventana de
+    // configuración en esta versión; la ventana plana sí está registrada.
+    let Some(win) = app.get_window("main") else {
         return (1280.0, 800.0);
     };
     let size = win.inner_size().unwrap_or(tauri::PhysicalSize::new(1280, 800));
@@ -292,11 +294,12 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
 
 fn emit_state(app: &AppHandle) {
     let snap = snapshot(app, false); // no consume el foco: lo consume el poll JS
-    if let Some(win) = app.get_webview_window("main") {
-        // Nombres de evento sin "://" (el registro de eventos JS es estricto).
-        let _ = win.emit("indax-tabs", &snap.tabs);
-        let _ = win.emit("indax-nav", &snap.nav);
-    }
+    // OJO (bug histórico): emitir vía get_webview_window("main").emit() no
+    // entregaba NADA porque esa ventana no está en ese registro y el
+    // `if let` lo descartaba en silencio. emit_to por label sí llega a la
+    // webview de la toolbar.
+    let _ = app.emit_to("main", "indax-tabs", &snap.tabs);
+    let _ = app.emit_to("main", "indax-nav", &snap.nav);
 }
 
 fn apply_layout(app: &AppHandle) {
@@ -692,7 +695,7 @@ fn main() {
         ])
         .setup(|app| {
             let handle = app.handle().clone();
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_window("main") {
                 let h = handle.clone();
                 window.on_window_event(move |event| {
                     if let WindowEvent::Resized(_) = event {

@@ -88,10 +88,11 @@ es el mismo; Tauri gana en empaquetado y en multiplataforma.
   toolbar). El estado de atrás/adelante se mantiene en Rust (pila +
   índice por pestaña, con tests unitarios); las navegaciones SPA con
   pushState pueden desincronizarlo.
-  El título de pestaña se obtiene con `document.title` al cargar; el estado
-  se refresca por polling de 800 ms porque los eventos emitidos desde los
-  callbacks de webview no llegaban de forma fiable al listener JS en esta
-  build (verificado empíricamente).
+  El título de pestaña se obtiene con `document.title` al cargar. El estado
+  llega por eventos (`emit_to("main", …)`): el bug histórico era emitir vía
+  `get_webview_window("main")`, que devuelve `None` para la ventana de
+  configuración y descartaba todos los emits en silencio; un polling de
+  respaldo solo cubre la carrera de arranque y se detiene al primer evento.
 - **WebKitGTK:** solo Linux; sin Widevine no hay streaming DRM (igual que
   en Tauri-Linux). La pestaña activa/favicons funcionan vía GTK.
 - **Servo/Ladybird:** siguen siendo futuro (compatibilidad incompleta y

@@ -310,9 +310,16 @@ class TestTauriApp(unittest.TestCase):
         main_rs = (self.BASE / "src-tauri/src/main.rs").read_text()
         for needle in ("add_child", "get_window", "eval_with_callback", "new_tab",
                        "indax.internal", "set_focus", "initialization_script",
-                       "can_go_back", "record_navigation"):
+                       "can_go_back", "record_navigation", "emit_to"):
             self.assertIn(needle, main_rs)
-        self.assertIn("canGoBack", (self.BASE / "frontend/toolbar.js").read_text())
+        toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
+        self.assertIn("canGoBack", toolbar_js)
+        self.assertIn("stopPolling", toolbar_js)
+        # Regresión del bug de eventos: nada de get_webview_window para emitir
+        # (solo debe quedar en comentarios explicativos).
+        emit_code = [l for l in main_rs.splitlines()
+                     if "get_webview_window" in l and not l.strip().startswith("//")]
+        self.assertEqual(emit_code, [])
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("get_state", toolbar_js)  # polling de estado (respaldo)
 

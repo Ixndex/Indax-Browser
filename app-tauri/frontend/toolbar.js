@@ -123,14 +123,23 @@ document.addEventListener("keydown", (ev) => {
   else if (k === "w") { ev.preventDefault(); invoke("close_active_tab"); }
 });
 
-event.listen("indax-tabs", (e) => renderTabs(e.payload)).catch((err) =>
-  console.error("listen indax-tabs", err));
-event.listen("indax-nav", (e) => renderNav(e.payload)).catch((err) =>
-  console.error("listen indax-nav", err));
+/* Eventos Rust -> toolbar: en cuanto llega el primero, el polling de
+   respaldo (abajo) se detiene — los eventos son el camino principal. */
+let pollTimer = null;
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+event.listen("indax-tabs", (e) => { stopPolling(); renderTabs(e.payload); })
+  .catch((err) => console.error("listen indax-tabs", err));
+event.listen("indax-nav", (e) => { stopPolling(); renderNav(e.payload); })
+  .catch((err) => console.error("listen indax-nav", err));
 
-/* Respaldo por polling: en esta build los eventos emitidos desde callbacks
-   de webview no siempre llegan al listener JS, así que el estado se pide
-   cada 800 ms y solo se repinta si cambió (barato: son 1-2 pestañas). */
+/* Respaldo por polling SOLO hasta que llega el primer evento (los
+   listeners de arriba lo detienen con stopPolling). Cubre la carrera de
+   arranque (eventos emitidos antes de registrar los listeners). */
 let lastStateJson = "";
 function pollState() {
   invoke("get_state")
@@ -145,4 +154,4 @@ function pollState() {
     .catch(() => {});
 }
 pollState();
-setInterval(pollState, 800);
+pollTimer = setInterval(pollState, 800);
