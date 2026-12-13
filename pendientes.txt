@@ -58,6 +58,12 @@ Pendientes / mejoras futuras
 [ x ] Auto-updater firmado en Tauri (chequeo al arrancar, pill en la
       toolbar, install con verificación) + script latest.json
 [ x ] CI release-tauri.yml: builds Linux/Windows/macOS al etiquetar v*
+      (verificado: run en verde en las 4 plataformas; .exe/.msi y
+      .dmg arm64/x64 publicados en la Release v0.1.2)
+[ ] Configurar el secreto TAURI_SIGNING_PRIVATE_KEY en GitHub para que
+      la CI firme Windows/macOS (el token de esta sesión no tiene
+      permiso de secrets, 403; el comando exacto está en docs/UPDATER.md)
+      — hasta entonces el latest.json publicado cubre solo Linux
 [ ] Despliegue público real con dominio propio (requiere tu DNS/VPS:
       la plantilla está verificada en local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web
