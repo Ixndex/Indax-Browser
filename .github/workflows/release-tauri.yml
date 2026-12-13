@@ -77,6 +77,10 @@ jobs:
           npm ci
           node scripts/sync.mjs
 
+      - name: Limpiar bundles anteriores de la caché
+        shell: bash
+        run: find app-tauri/src-tauri/target -type d -name bundle -prune -exec rm -rf {} + 2>/dev/null || true
+
       - name: Compilar (tauri build)
         working-directory: app-tauri
         shell: bash
@@ -99,7 +103,17 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: indax-${{ matrix.name }}
-          path: app-tauri/src-tauri/target/**/release/bundle/**
+          # Solo los instaladores finales (no directorios intermedios
+          # de bundle/ ni herramientas descargadas por el bundler).
+          path: |
+            app-tauri/src-tauri/target/**/release/bundle/deb/*.deb
+            app-tauri/src-tauri/target/**/release/bundle/rpm/*.rpm
+            app-tauri/src-tauri/target/**/release/bundle/appimage/*.AppImage
+            app-tauri/src-tauri/target/**/release/bundle/nsis/*.exe
+            app-tauri/src-tauri/target/**/release/bundle/msi/*.msi
+            app-tauri/src-tauri/target/**/release/bundle/dmg/*.dmg
+            app-tauri/src-tauri/target/**/release/bundle/macos/*.tar.gz
+            app-tauri/src-tauri/target/**/release/bundle/**/*.sig
           if-no-files-found: error
 
   publish:
