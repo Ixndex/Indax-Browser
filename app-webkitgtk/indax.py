@@ -31,7 +31,7 @@ gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-SEARCH_URL = "https://duckduckgo.com/?q="
+SEARCH_URL = "https://lite.duckduckgo.com/lite/?q="
 NTP_FILE = ROOT / "extensions/indax-newtab/newtab.html"
 ICON_FILE = ROOT / "assets/icons/indax-128.png"
 
@@ -244,7 +244,7 @@ class IndaxWindow(Gtk.Window):
         settings = view.get_settings()
         settings.set_enable_smooth_scrolling(True)
         settings.set_hardware_acceleration_policy(
-            WebKit2.HardwareAccelerationPolicy.ALWAYS)
+            WebKit2.HardwareAccelerationPolicy.ON_DEMAND)
         settings.set_media_playback_requires_user_gesture(False)
         return view
 

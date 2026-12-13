@@ -72,6 +72,10 @@ Pendientes / mejoras futuras
       barra de progreso, auto-instalación con recuperación si falla)
 [ x ] Controles de ventana (min/máx/cerrar) funcionales: faltaba
       el permiso ACL core:window:allow-*, verificado cerrando la app
+[ x ] Búsqueda por defecto arreglada: DuckDuckGo Lite (la SPA
+      principal no renderiza en WebKitGTK; verificado por omnibox y NTP)
+[ x ] Controles de ventana funcionales (permiso ACL allow-close/
+      minimize/maximize; cerrar termina el proceso, verificado)
 [ ] Despliegue público real con dominio propio (requiere tu DNS/VPS:
       la plantilla está verificada en local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web

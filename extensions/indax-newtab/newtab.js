@@ -6,7 +6,7 @@
   "use strict";
 
   var ENGINES = {
-    duckduckgo: { label: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
+    duckduckgo: { label: "DuckDuckGo", url: "https://lite.duckduckgo.com/lite/?q=" },
     brave:      { label: "Brave",      url: "https://search.brave.com/search?q=" },
     google:     { label: "Google",     url: "https://www.google.com/search?q=" },
     bing:       { label: "Bing",       url: "https://www.bing.com/search?q=" },
@@ -805,6 +805,7 @@
   var suggItems = [];
   var suggActive = -1;
   var suggTimer = null;
+  var suggAbort = null;
 
   Object.keys(ENGINES).forEach(function (key) {
     var opt = document.createElement("option");
@@ -896,7 +897,10 @@
     if (q.trim().length < 2) return Promise.resolve([]);
     var url = "https://es.wikipedia.org/w/api.php?action=opensearch&search=" +
       encodeURIComponent(q) + "&limit=6&namespace=0&format=json&origin=*";
-    return fetch(url)
+    // Cancela la petición anterior si llega una nueva (menos red y CPU).
+    if (suggAbort) { try { suggAbort.abort(); } catch (e) { /* noop */ } }
+    suggAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
+    return fetch(url, suggAbort ? { signal: suggAbort.signal } : undefined)
       .then(function (r) { return r.json(); })
       .then(function (d) {
         return Array.isArray(d) && Array.isArray(d[1]) ? d[1].slice(0, 6) : [];

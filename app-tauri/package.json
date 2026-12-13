@@ -1,6 +1,6 @@
 {
   "name": "indax-tauri",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Indax — navegador ligero multiplataforma (Tauri, WebView del sistema)",
   "scripts": {

@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.1.6] — 2026-12-13
+
+### Corregido
+
+- **La búsqueda no cargaba la página** con el motor por defecto: la SPA
+  principal de DuckDuckGo no renderiza en WebKitGTK (página en blanco);
+  el motor por defecto pasa a **DuckDuckGo Lite** (HTML simple, rápido,
+  funciona en los tres motores). Verificado por omnibox y por la NTP.
+- **Controles de ventana**: minimizar/maximizar/cerrar no hacían nada
+  porque el set `core:window:default` no incluye los permisos de acción;
+  añadidos `allow-close/minimize/maximize/toggle-maximize` a la capability.
+- Splash de actualización: ahora se manda por estado (aunque el evento
+  llegue antes del listener) y el polling no se detiene mientras instala.
+
+### Añadido
+
+- **Brave** como motor de búsqueda seleccionable.
+
+### Optimizado
+
+- Sync push-first (sin GET previo cuando hay rev conocida y cambios).
+- Chequeo de actualizaciones diferido 4 s (no compite con el arranque).
+- Cache de medición de RAM de 2 s a 5 s; sugerencias con AbortController;
+  aceleración de hardware a demanda en WebKitGTK; el tiempo llega tras
+  el primer pintado.
+
+### Verificado
+
+- Capturas: búsqueda por omnibox y por NTP cargando resultados,
+  splash de actualización a mitad de descarga, cierre de ventana
+  terminando el proceso, historial SPA.
+- Paquetes 0.1.6 firmados; `.deb` en `ubuntu:24.04` limpio vía Docker.
+
 ## [0.1.5] — 2026-12-13
 
 ### Añadido

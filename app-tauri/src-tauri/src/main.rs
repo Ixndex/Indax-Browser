@@ -23,7 +23,9 @@ use tauri::{
 use url::Url;
 
 const TOOLBAR_H: f64 = 93.0; // alto CSS de tabsbar + addressbar (toolbar.css)
-const SEARCH_URL: &str = "https://duckduckgo.com/?q=";
+// Lite en vez de la web principal: la SPA de duckduckgo.com no renderiza
+// en WebKitGTK (página en blanco); Lite es HTML simple, rápido y universal.
+const SEARCH_URL: &str = "https://lite.duckduckgo.com/lite/?q=";
 
 /// Script inyectado en CADA pestaña (también en las páginas web): traduce
 /// Ctrl+T / Ctrl+W / Ctrl+L a una navegación a indax.internal que el
@@ -330,7 +332,7 @@ fn read_rss_kb(pid: u32) -> u64 {
 /// cada evento de carga. La atribución exacta por pestaña no existe en
 /// WebKitGTK (procesos compartidos posibles): esto es el total de la app.
 fn memory_totals(inner: &mut Inner) -> (u64, u64) {
-    if inner.ram_cache.0.elapsed() < std::time::Duration::from_secs(2) {
+    if inner.ram_cache.0.elapsed() < std::time::Duration::from_secs(5) {
         return (inner.ram_cache.1, inner.ram_cache.2);
     }
     let self_pid = std::process::id();
@@ -1109,24 +1111,25 @@ fn main() {
             }
             create_tab(&handle, None)?;
             spawn_discard_watchdog(handle.clone());
-            // Chequeo de actualización en segundo plano al arrancar: si hay
-            // versión nueva se avisa a la toolbar (pill en la tabsbar) y la
-            // instalación solo ocurre si el usuario la acepta expresamente.
+            // Chequeo de actualización a los pocos segundos de abrir (que
+            // no compita con el arranque): si hay versión nueva se instala
+            // sola mostrando el splash «Indax» con barra de progreso.
             let upd_handle = handle.clone();
-            tauri::async_runtime::spawn(async move {
-                match upd_handle.updater() {
-                    Ok(updater) => match updater.check().await {
-                        Ok(Some(update)) => {
-                            // Al abrir, si hay versión nueva se instala sola
-                            // mostrando el splash «Indax» con barra de progreso.
-                            eprintln!("[indax] actualización disponible: {}", update.version);
-                            download_install(upd_handle, update).await;
-                        }
-                        Ok(None) => eprintln!("[indax] sin actualizaciones"),
-                        Err(e) => eprintln!("[indax] chequeo de actualización falló: {e}"),
-                    },
-                    Err(e) => eprintln!("[indax] updater no disponible: {e}"),
-                }
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(4));
+                tauri::async_runtime::block_on(async move {
+                    match upd_handle.updater() {
+                        Ok(updater) => match updater.check().await {
+                            Ok(Some(update)) => {
+                                eprintln!("[indax] actualización disponible: {}", update.version);
+                                download_install(upd_handle, update).await;
+                            }
+                            Ok(None) => eprintln!("[indax] sin actualizaciones"),
+                            Err(e) => eprintln!("[indax] chequeo de actualización falló: {e}"),
+                        },
+                        Err(e) => eprintln!("[indax] updater no disponible: {e}"),
+                    }
+                });
             });
             Ok(())
         })
