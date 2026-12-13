@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.3] — 2026-12-13
+
+### Seguridad
+
+- **Rotación de la clave de firma del updater**: la clave anterior se
+  expuso por error y queda revocada de facto al cambiar la clave
+  pública embebida por una nueva. La privada nueva vive solo en local
+  (gitignored) y debe fijarse como secreto en GitHub para que la CI
+  firme también Windows/macOS.
+- **Las instalaciones ≤0.2.2 no pueden verificar las actualizaciones
+  firmadas con la clave nueva**: actualiza manualmente una vez a la
+  0.2.3 (descarga de esta release); a partir de ahí la cadena sigue
+  con normalidad.
+
+Sin cambios funcionales respecto a la 0.2.2.
+
 ## [0.2.2] — 2026-12-13
 
 ### Añadido

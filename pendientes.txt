@@ -60,7 +60,9 @@ Pendientes / mejoras futuras
 [ x ] CI release-tauri.yml: builds Linux/Windows/macOS al etiquetar v*
       (verificado: run en verde en las 4 plataformas; .exe/.msi y
       .dmg arm64/x64 publicados en la Release v0.1.2)
-[ ] Configurar el secreto TAURI_SIGNING_PRIVATE_KEY en GitHub para que
+[ ] Clave de firma ROTADA en la 0.2.3 (la anterior se expuso en el
+      chat y está revocada — pubkey nueva en tauri.conf.json).
+      Configurar el secreto TAURI_SIGNING_PRIVATE_KEY en GitHub para que
       la CI firme Windows/macOS (el token de esta sesión no tiene
       permiso de secrets, 403; el comando exacto está en docs/UPDATER.md)
       — hasta entonces el latest.json publicado cubre solo Linux

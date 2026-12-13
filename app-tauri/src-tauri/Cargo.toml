@@ -1,6 +1,6 @@
 [package]
 name = "indax"
-version = "0.2.2"
+version = "0.2.3"
 description = "Indax — navegador ligero (Tauri) verde menta sobre negro puro"
 authors = ["Ixndex"]
 license = "MIT"
