@@ -1,0 +1,79 @@
+# Changelog
+
+## [0.1.0] — 2026-12-13
+
+Primera release. Indax es un navegador con identidad verde menta/esmeralda
+sobre negro puro, construido en varias variantes sobre una página principal
+(NTP) compartida.
+
+### Añadido
+
+- **Paleta profesional** esmeralda sobre negro puro (fuente única JSON →
+  CSS, tema Chromium, iconos «Ix» en Times con fondo transparente y
+  constantes C++ para el fork).
+- **Página principal (NTP)**: reloj y saludo personalizado, buscador web con
+  sugerencias y recientes, accesos directos editables, calendario mensual,
+  panel de tiempo (Open-Meteo), fondo difuminado personalizable
+  (presets, imagen por URL o archivo, control de blur y acento) y
+  **sidebar derecha de cuentas** (varias cuentas locales con ajustes,
+  accesos y recientes propios por cuenta).
+- **Sincronización**: perfil portable exportable/importable (.json) y
+  **mini-backend local multi-perfil** (`sync-server/`, Node sin
+  dependencias): una clave y un almacén aislado por persona, auto-sync con
+  debounce, pull al abrir, control de conflictos por revisiones y
+  **HTTPS opcional** (`INDAX_SYNC_TLS_CERT/KEY`).
+- **Variantes ligeras multiplataforma**:
+  - **Tauri** (`app-tauri/`): pestañas multi-webview, historial mantenido
+    en Rust, atajos Ctrl+T/W/L también dentro de las páginas, eventos
+    Rust→JS, **descarte automático de pestañas inactivas** para liberar
+    RAM y medidor de memoria en la toolbar. Release de **6,7 MB**
+    (LTO + strip).
+  - **WebKitGTK** (`app-webkitgtk/`): variante Linux-first en Python sin
+    binario que compilar, con `.desktop` instalable.
+  - **Launcher Chromium** (`launcher/`): tema + NTP + perfiles de flags de
+    optimización sobre el Chromium del sistema.
+  - Electron se construyó integrable al principio y se **retiró** al quedar
+    Tauri como variante principal (su código sigue en el historial git).
+- **Fork completo de Chromium** (`scripts/`, `patches/`, `config/gn-args/`):
+  fetch, parches de marca/paleta, build optimizado (ThinLTO/PGO) y
+  empaquetado — requiere máquina grande (ver `docs/BUILD.md`).
+
+### Instaladores de esta release (Linux x64)
+
+Generados con `cd app-tauri && npm run build` en
+`src-tauri/target/release/bundle/` (con su `SHA256SUMS.txt`):
+
+| Fichero | Tamaño |
+|---|---|
+| `deb/Indax_0.1.0_amd64.deb` | 2,33 MiB |
+| `rpm/Indax-0.1.0-1.x86_64.rpm` | 2,33 MiB |
+| `pacman/Indax_0.1.0_x86_64.tar.gz` | 2,33 MiB |
+| `appimage/Indax_0.1.0_amd64.AppImage` | 77,35 MiB |
+
+### Verificado
+
+- Suite Python (25 tests) y Rust (3 tests): paleta/contraste WCAG,
+  manifiestos, launcher, parches de branding contra árbol de prueba,
+  servidor de sync (auth, conflictos, multi-perfil, HTTPS), NTP, Tauri y
+  WebKitGTK.
+- Interacciones E2E con capturas de pantalla: navegación, atajos dentro de
+  las páginas, historial atrás/adelante, descarte/reactivación de pestañas
+  con bajada de RAM medida, alta de cuentas, sync A→B y auto-sync.
+- El `.deb` instala en un `ubuntu:24.04` limpio (Docker): binario presente,
+  todas las librerías resuelven, `.desktop` registrado. La AppImage se
+  extrae bien en el mismo contenedor y arranca aquí con
+  `--appimage-extract-and-run`.
+
+### Limitaciones conocidas
+
+- En Linux/macOS el motor es WebKit (GTK/WKWebView): algunas webs pensadas
+  para Chrome pueden fallar, y el streaming con DRM (Widevine) queda
+  limitado en Linux. En Windows, WebView2 es Chromium del sistema.
+- Las navegaciones SPA (`pushState`) pueden desincronizar el historial
+  mantenido en Rust.
+- La sincronización es **local (LAN)**, sin login en la nube; el HTTPS con
+  certificado autofirmado lo rechazan los clientes (usar proxy HTTPS con
+  certificado válido para salir de casa).
+- Detalle completo y roadmap en `pendientes.txt`.
+
+[0.1.0]: https://github.com/Ixndex/Indax-Browser/releases/tag/v0.1.0
