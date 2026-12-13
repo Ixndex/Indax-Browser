@@ -33,12 +33,18 @@ const SEARCH_URL: &str = "https://lite.duckduckgo.com/lite/?q=";
 /// disponible para webviews externas, que no tienen IPC de Tauri.
 const SHORTCUT_SCRIPT: &str = r#"
 window.addEventListener('keydown', function (e) {
+  if (e.key === 'F11') {
+    e.preventDefault();
+    try { window.location.href = 'http://indax.internal/cmd/fullscreen'; } catch (err) {}
+    return;
+  }
   if (!(e.ctrlKey || e.metaKey)) return;
   var k = (e.key || '').toLowerCase();
   var cmd = null;
   if (k === 't') cmd = 'newtab';
   else if (k === 'w') cmd = 'closetab';
   else if (k === 'l') cmd = 'focusaddress';
+  else if (k === 'tab') cmd = e.shiftKey ? 'prevtab' : 'nexttab';
   if (!cmd) return;
   e.preventDefault();
   e.stopPropagation();
@@ -160,6 +166,7 @@ struct Inner {
     infos: HashMap<String, TabOut>,
     histories: HashMap<String, Hist>,
     last_active: HashMap<String, std::time::Instant>,
+    tab_order: Vec<String>, // orden de creación (ciclar con Ctrl+Tab)
     ram_cache: (std::time::Instant, u64, u64), // (cuándo, main MB, web MB)
     active: Option<String>,
     counter: u64,
@@ -180,6 +187,7 @@ impl Default for Inner {
             infos: HashMap::new(),
             histories: HashMap::new(),
             last_active: HashMap::new(),
+            tab_order: Vec::new(),
             ram_cache: (stale, 0, 0),
             active: None,
             counter: 0,
@@ -530,6 +538,11 @@ fn spawn_webview(
                             let _ = create_tab(&app_cmd, None);
                         }
                         "/cmd/closetab" => close_tab_inner(&app_cmd, &id_cmd),
+                        "/cmd/nexttab" => cycle_tab(&app_cmd, true),
+                        "/cmd/prevtab" => cycle_tab(&app_cmd, false),
+                        "/cmd/fullscreen" => {
+                            let _ = toggle_fullscreen_inner(&app_cmd);
+                        }
                         "/cmd/focusaddress" => {
                             {
                                 let state = app_cmd.state::<AppState>();
@@ -648,6 +661,7 @@ fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String>
         inner
             .last_active
             .insert(id.clone(), std::time::Instant::now());
+        inner.tab_order.push(id.clone());
         inner.active = Some(id.clone());
     }
     apply_layout(app);
@@ -722,6 +736,7 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
         inner.infos.remove(id);
         inner.histories.remove(id);
         inner.last_active.remove(id);
+        inner.tab_order.retain(|x| x != id);
         if was_active {
             inner.active = inner.infos.keys().next().cloned();
         }
@@ -850,7 +865,7 @@ fn close_active_tab(app: AppHandle) {
 }
 
 #[tauri::command]
-fn switch_tab(app: AppHandle, id: String) {
+fn switch_to(app: AppHandle, id: String) {
     // Pestaña descartada (sin memoria): recrear su webview con su URL
     // (el historial de navegación de Rust se conserva).
     let discarded_url: Option<Url> = {
@@ -889,6 +904,75 @@ fn switch_tab(app: AppHandle, id: String) {
     }
     apply_layout(&app);
     emit_state(&app);
+}
+
+#[tauri::command]
+fn switch_tab(app: AppHandle, id: String) {
+    switch_to(app, id);
+}
+
+/// Cicla a la pestaña siguiente/anterior en orden de creación (Ctrl+Tab).
+fn cycle_tab(app: &AppHandle, forward: bool) {
+    let target: Option<String> = {
+        let state = app.state::<AppState>();
+        let inner = state.0.lock().expect("lock estado");
+        if inner.tab_order.is_empty() {
+            None
+        } else {
+            let cur = inner
+                .tab_order
+                .iter()
+                .position(|x| Some(x) == inner.active.as_ref())
+                .unwrap_or(0);
+            let n = inner.tab_order.len();
+            let next = if forward {
+                (cur + 1) % n
+            } else {
+                (cur + n - 1) % n
+            };
+            Some(inner.tab_order[next].clone())
+        }
+    };
+    if let Some(id) = target {
+        switch_to(app.clone(), id);
+    }
+}
+
+/* Controles de ventana por comandos Rust: no dependen de la API JS
+   window.* ni de su ACL (que ya no incluía close/minimize/maximize). */
+#[tauri::command]
+fn win_minimize(app: AppHandle) -> Result<(), String> {
+    let win = app.get_window("main").ok_or("sin ventana")?;
+    win.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn win_toggle_maximize(app: AppHandle) -> Result<(), String> {
+    let win = app.get_window("main").ok_or("sin ventana")?;
+    // Window no expone toggle_maximize (es de la API JS): alternar manual.
+    if win.is_maximized().unwrap_or(false) {
+        win.unmaximize()
+    } else {
+        win.maximize()
+    }
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn win_close(app: AppHandle) -> Result<(), String> {
+    let win = app.get_window("main").ok_or("sin ventana")?;
+    win.close().map_err(|e| e.to_string())
+}
+
+fn toggle_fullscreen_inner(app: &AppHandle) -> Result<(), String> {
+    let win = app.get_window("main").ok_or("sin ventana")?;
+    let cur = win.is_fullscreen().unwrap_or(false);
+    win.set_fullscreen(!cur).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn win_toggle_fullscreen(app: AppHandle) -> Result<(), String> {
+    toggle_fullscreen_inner(&app)
 }
 
 #[tauri::command]
@@ -1097,7 +1181,11 @@ fn main() {
             go_forward,
             reload_tab,
             get_state,
-            install_update
+            install_update,
+            win_minimize,
+            win_toggle_maximize,
+            win_close,
+            win_toggle_fullscreen
         ])
         .setup(|app| {
             let handle = app.handle().clone();

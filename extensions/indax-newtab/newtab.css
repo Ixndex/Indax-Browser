@@ -651,6 +651,13 @@ kbd {
 .thumb-image { background: linear-gradient(135deg, #233026, #0a0f0c 55%, #1a2420); }
 #bg-url { margin-top: 9px; }
 .sidebar input[type="range"] { width: 100%; accent-color: var(--indax-mint); cursor: pointer; }
+.shortcuts-help {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--indax-text-secondary);
+  font-size: 13px;
+  line-height: 1.75;
+}
 .portable-row { display: flex; gap: 8px; }
 .portable-row .primary-btn { flex: 1; }
 .portable-label { margin-top: 0; flex: 1; display: grid; place-items: center; cursor: pointer; }

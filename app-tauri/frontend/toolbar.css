@@ -18,6 +18,11 @@ body {
 .mint { color: var(--indax-mint, #34D399); }
 
 /* ---------- fila de pestañas ---------- */
+/* Arrastrar la ventana (Windows/macOS usan app-region; Linux, el atributo
+   data-tauri-drag-region en .tabs/.brand). Los interactivos quedan fuera. */
+.tabs, .brand { -webkit-app-region: drag; }
+.tabsbar button, .tabsbar input, .tabsbar select, .tab { -webkit-app-region: no-drag; }
+
 .tabsbar {
   display: flex;
   align-items: flex-end;
@@ -152,7 +157,7 @@ body {
 
 .win-controls { display: flex; gap: 6px; margin-bottom: 6px; flex: none; }
 .win-btn {
-  width: 36px; height: 28px;
+  width: 46px; height: 32px;
   border-radius: 0;
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -185,7 +190,7 @@ body {
 
 .icon-btn {
   flex: none;
-  width: 34px; height: 34px;
+  width: 38px; height: 38px;
   border-radius: 50%;
   border: 0;
   background: transparent;

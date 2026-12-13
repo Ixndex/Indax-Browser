@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.1.7] — 2026-12-13
+
+### Añadido
+
+- **Splash de actualización robusto**: el estado (instalando/progreso/
+  error) vive en el backend y se refleja en cada render, así que se ve
+  aunque el evento inicial llegue antes de registrar el listener; el
+  polling no se detiene mientras hay una instalación en curso.
+- **Ctrl+Tab / Ctrl+Mayús+Tab** para ciclar pestañas (también dentro
+  de las páginas, vía script inyectado) y **F11** pantalla completa.
+- Doble clic en la franja de pestañas: maximizar/restaurar.
+- Ayuda de atajos de teclado en la sidebar de la página principal.
+- Reglas `-webkit-app-region` para que en Windows la franja de pestañas
+  arrastre la ventana sin comerse los clics de los botones.
+
+### Corregido
+
+- **Controles de ventana**: minimizar/maximizar/cerrar no hacían nada
+  (el set `core:window:default` no incluye los permisos de acción).
+  Ahora van por comandos Rust (`win_minimize`, `win_toggle_maximize`,
+  `win_close`, `win_toggle_fullscreen`) más los permisos explícitos en
+  la capability; verificado que cerrar termina el proceso.
+- **Splash invisible en la carrera de arranque**: el evento
+  `indax-update-installing` podía emitirse antes de registrar el
+  listener y no se mostraba nada (solo se veía la pill de error).
+
+### Optimizado
+
+- Objetivos táctiles mayores (controles de ventana 46×32, botones 38 px,
+  botón + de pestaña con área más generosa).
+- El chequeo de actualizaciones se difiere 4 s para no competir con el
+  arranque; la medición de RAM se cachea 5 s.
+
+### Verificado
+
+- Capturas: splash a mitad de descarga («Indax» iluminado + barra),
+  recuperación tras firma inválida, controles de ventana, Ctrl+Tab,
+  rail de cuentas y su botón +, clicks de pestañas.
+- Paquetes 0.1.7 firmados; `.deb` en `ubuntu:24.04` limpio vía Docker.
+
 ## [0.1.6] — 2026-12-13
 
 ### Corregido

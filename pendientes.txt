@@ -76,6 +76,9 @@ Pendientes / mejoras futuras
       principal no renderiza en WebKitGTK; verificado por omnibox y NTP)
 [ x ] Controles de ventana funcionales (permiso ACL allow-close/
       minimize/maximize; cerrar termina el proceso, verificado)
+[ x ] Splash de actualización robusto (estado en backend + progreso)
+[ x ] Controles de ventana por comandos Rust + permisos ACL
+      (cerrar verificado; min/max ejecutan, sin WM en Xvfb no se ven)
 [ ] Despliegue público real con dominio propio (requiere tu DNS/VPS:
       la plantilla está verificada en local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web

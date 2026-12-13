@@ -8,6 +8,7 @@ const invoke = core.invoke;
 const tabsEl = document.getElementById("tabs");
 const omnibox = document.getElementById("omnibox");
 let omniboxShown = "";
+let lastTabs = [];
 const backBtn = document.getElementById("nav-back");
 const forwardBtn = document.getElementById("nav-forward");
 const reloadBtn = document.getElementById("nav-reload");
@@ -42,6 +43,7 @@ function showLetter(container, tab) {
 }
 
 function renderTabs(tabs) {
+  lastTabs = tabs;
   tabsEl.innerHTML = "";
   for (const tab of tabs) {
     const el = document.createElement("div");
@@ -151,15 +153,28 @@ document.getElementById("omnibox-form").addEventListener("submit", (ev) => {
 });
 omnibox.addEventListener("focus", () => omnibox.select());
 
-/* Atajos cuando el foco está en la toolbar (en las páginas web no hay IPC:
-   limitación conocida de la v1, ver docs/ALTERNATIVAS.md). */
+/* Atajos con el foco en la toolbar (dentro de las páginas web los pone
+   el script inyectado del backend por el mismo canal). */
+function cycleTab(dir) {
+  if (!lastTabs.length) return;
+  const cur = lastTabs.findIndex((t) => t.active);
+  const n = lastTabs.length;
+  const next = lastTabs[(cur + dir + n) % n];
+  if (next) invoke("switch_tab", { id: next.id }).catch(() => {});
+}
 document.addEventListener("keydown", (ev) => {
+  if (ev.key === "F11") {
+    ev.preventDefault();
+    invoke("win_toggle_fullscreen").catch(() => {});
+    return;
+  }
   if (!(ev.ctrlKey || ev.metaKey)) return;
   const k = ev.key.toLowerCase();
   if (k === "t") { ev.preventDefault(); invoke("new_tab", { url: null }); }
   else if (k === "l") { ev.preventDefault(); omnibox.focus(); omnibox.select(); }
   else if (k === "r") { ev.preventDefault(); invoke("reload_tab"); }
   else if (k === "w") { ev.preventDefault(); invoke("close_active_tab"); }
+  else if (k === "tab") { ev.preventDefault(); cycleTab(ev.shiftKey ? -1 : 1); }
 });
 
 /* Eventos Rust -> toolbar: en cuanto llega el primero, el polling de
@@ -223,10 +238,19 @@ event.listen("indax-update-error", () => {
 
 /* Controles de ventana (marco propio: la ventana va sin decoraciones
    del SO y la tabsbar hace de región de arrastre). */
-const currentWin = window.__TAURI__.window.getCurrentWindow();
-document.getElementById("wc-min").addEventListener("click", () => currentWin.minimize());
-document.getElementById("wc-max").addEventListener("click", () => currentWin.toggleMaximize());
-document.getElementById("wc-close").addEventListener("click", () => currentWin.close());
+/* Controles de ventana vía comandos Rust (sin depender del ACL de la
+   API JS window.*): funcionan igual en Linux/Windows/macOS. */
+document.getElementById("wc-min").addEventListener("click", () =>
+  invoke("win_minimize").catch(() => {}));
+document.getElementById("wc-max").addEventListener("click", () =>
+  invoke("win_toggle_maximize").catch(() => {}));
+document.getElementById("wc-close").addEventListener("click", () =>
+  invoke("win_close").catch(() => {}));
+/* Doble clic en la franja de pestañas (sin levantar en botones): maximizar. */
+document.querySelector(".tabsbar").addEventListener("dblclick", (e) => {
+  if (e.target.closest("button, input, select, [role='tab']")) return;
+  invoke("win_toggle_maximize").catch(() => {});
+});
 
 /* Respaldo por polling SOLO hasta que llega el primer evento (los
    listeners de arriba lo detienen con stopPolling). Cubre la carrera de

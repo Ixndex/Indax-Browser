@@ -585,11 +585,15 @@ class TestTauriApp(unittest.TestCase):
                        "indax.internal", "set_focus", "initialization_script",
                        "can_go_back", "record_navigation", "emit_to",
                        "spawn_webview", "discard_after", "memory_totals",
-                       "apply_portable_env", "emit_to"):
+                       "apply_portable_env", "emit_to",
+                       "win_minimize", "win_close", "toggle_fullscreen_inner",
+                       "cycle_tab"):
             self.assertIn(needle, main_rs)
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("canGoBack", toolbar_js)
         self.assertIn("ramTotalMb", toolbar_js)
+        self.assertIn("indax-update-installing", toolbar_js)
+        self.assertIn("win_toggle_maximize", toolbar_js)
         self.assertIn("stopPolling", toolbar_js)
         # Regresión del bug de eventos: nada de get_webview_window para emitir
         # (solo debe quedar en comentarios explicativos).
