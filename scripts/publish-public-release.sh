@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Espeja una release privada (Ixndex/Indax-Browser) en el repo público
-# Ixndex/Indax-Releases, que es de donde descarga el auto-updater sin
-# autenticación.
+# Espeja una release en el repo público Ixndex/Indax-Releases.
+# NOTA (0.1.8): el repo Ixndex/Indax-Browser ya es público y el updater
+# descarga de ahí directamente; este espejado queda como redundancia
+# opcional y como puente para instalaciones <=0.1.7, cuyo endpoint
+# embebido apunta a Indax-Releases.
 #
 # Uso (con TU sesión de gh, no la del codespace — el token del codespace
 # solo tiene permiso sobre el repo privado y da 403 en el público):
