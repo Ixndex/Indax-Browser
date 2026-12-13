@@ -78,10 +78,18 @@ jobs:
 
       - name: Compilar (tauri build)
         working-directory: app-tauri
+        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build ${{ matrix.args }}
+        run: |
+          # Sin secreto configurado, las variables quedan vacías pero
+          # presentes y el bundler intenta decodificarlas como clave
+          # (falla). Des-setearlas => build sin firmar, que es lo deseado.
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          npx tauri build ${{ matrix.args }}
 
       - name: Subir artefactos del job
         uses: actions/upload-artifact@v4

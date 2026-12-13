@@ -42,6 +42,14 @@ npx tauri signer generate --write-keys ~/.indax-updater.key --password "" --ci
 - En GitHub Actions define los secrets del repo:
   - `TAURI_SIGNING_PRIVATE_KEY` = contenido del fichero de clave privada
   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = su contraseña (vacío si no tiene)
+
+  ```bash
+  gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.indax-updater.key
+  ```
+
+  Sin esos secretos, la CI compila **sin firmar** (el workflow des-setea
+  las variables vacías antes de compilar) y no genera artefactos de
+  auto-actualización para esas plataformas.
 - Build local firmada:
   `TAURI_SIGNING_PRIVATE_KEY=~/.indax-updater.key npm run build`
   (genera los `.sig` junto a cada instalador).
