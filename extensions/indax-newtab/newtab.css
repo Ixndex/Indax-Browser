@@ -13,9 +13,10 @@ html, body { height: 100%; }
 
 body {
   margin: 0;
+  padding-left: 76px; /* hueco para el rail izquierdo de cuentas */
   background: var(--indax-black);
   color: var(--indax-text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Times New Roman", "Liberation Serif", Times, serif;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -66,7 +67,7 @@ body[data-bg="forest"] .bgimg {
   -webkit-backdrop-filter: blur(var(--indax-blur)) saturate(1.2);
   backdrop-filter: blur(var(--indax-blur)) saturate(1.2);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 18px;
+  border-radius: 0;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
   padding: 18px 20px;
 }
@@ -82,6 +83,57 @@ body[data-bg="forest"] .bgimg {
 
 .mint { color: var(--indax-mint); }
 code { color: var(--indax-mint-soft); font-family: ui-monospace, "Cascadia Code", monospace; }
+
+/* ---------- rail izquierdo de cuentas ---------- */
+.rail-left {
+  position: fixed;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 8px;
+  background: rgba(7, 13, 10, 0.72);
+  background: color-mix(in srgb, var(--indax-panel) 78%, transparent);
+  -webkit-backdrop-filter: blur(var(--indax-blur)) saturate(1.2);
+  backdrop-filter: blur(var(--indax-blur)) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 0;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+.rail-accounts { display: flex; flex-direction: column; gap: 10px; }
+.rail-account {
+  width: 42px; height: 42px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  color: #04120b;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.rail-account:hover { border-color: rgba(255, 255, 255, 0.45); }
+.rail-account.active { border-color: var(--indax-mint); }
+.rail-add {
+  width: 42px; height: 42px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: var(--indax-mint);
+  font-size: 22px;
+  font-family: inherit;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.rail-add:hover { border-color: var(--indax-mint); }
 
 /* ---------- topbar ---------- */
 .topbar {
@@ -104,7 +156,7 @@ code { color: var(--indax-mint-soft); font-family: ui-monospace, "Cascadia Code"
   backdrop-filter: blur(var(--indax-blur)) saturate(1.15);
   border: 1px solid rgba(255, 255, 255, 0.09);
   color: var(--indax-text);
-  border-radius: 999px;
+  border-radius: 0;
   padding: 7px 14px 7px 10px;
   font-size: 13.5px;
   cursor: pointer;
@@ -166,7 +218,7 @@ code { color: var(--indax-mint-soft); font-family: ui-monospace, "Cascadia Code"
   -webkit-backdrop-filter: blur(var(--indax-blur)) saturate(1.2);
   backdrop-filter: blur(var(--indax-blur)) saturate(1.2);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 16px;
+  border-radius: 0;
   padding: 5px 6px 5px 18px;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
   transition: border-color 0.15s;
@@ -191,7 +243,7 @@ code { color: var(--indax-mint-soft); font-family: ui-monospace, "Cascadia Code"
   background: var(--indax-elevated);
   color: var(--indax-text-secondary);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 11px;
+  border-radius: 0;
   padding: 8px 10px;
   font-size: 13px;
   outline: 0;
@@ -208,7 +260,7 @@ code { color: var(--indax-mint-soft); font-family: ui-monospace, "Cascadia Code"
   -webkit-backdrop-filter: blur(var(--indax-blur)) saturate(1.2);
   backdrop-filter: blur(var(--indax-blur)) saturate(1.2);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 14px;
+  border-radius: 0;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
   padding: 6px;
   z-index: 30;
@@ -228,7 +280,7 @@ code { color: var(--indax-mint-soft); font-family: ui-monospace, "Cascadia Code"
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: 9px;
+  border-radius: 0;
   color: var(--indax-text);
   font-size: 14.5px;
   padding: 9px 10px;
@@ -241,7 +293,7 @@ kbd {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.10);
   border-bottom-width: 2px;
-  border-radius: 5px;
+  border-radius: 0;
   padding: 0 5px;
   font-family: inherit;
   color: var(--indax-text-secondary);
@@ -268,7 +320,7 @@ kbd {
   -webkit-backdrop-filter: blur(var(--indax-blur)) saturate(1.15);
   backdrop-filter: blur(var(--indax-blur)) saturate(1.15);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 16px;
+  border-radius: 0;
   color: var(--indax-text);
   text-decoration: none;
   font-size: 12.5px;
@@ -281,13 +333,13 @@ kbd {
 }
 .tile .fav {
   width: 42px; height: 42px;
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--indax-elevated);
   display: grid;
   place-items: center;
   overflow: hidden;
 }
-.tile .fav img { width: 25px; height: 25px; border-radius: 6px; }
+.tile .fav img { width: 25px; height: 25px; border-radius: 0; }
 .tile .fav .letter { font-size: 18px; font-weight: 700; color: var(--indax-mint); }
 .tile .tile-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile .remove {
@@ -320,7 +372,7 @@ kbd {
 .add-form input {
   background: var(--indax-raised);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 10px;
+  border-radius: 0;
   color: var(--indax-text);
   padding: 9px 12px;
   font-size: 14px;
@@ -331,7 +383,7 @@ kbd {
   background: var(--indax-elevated);
   color: var(--indax-text);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 9px 14px;
   cursor: pointer;
   font-size: 14px;
@@ -380,7 +432,7 @@ kbd {
   background: var(--indax-elevated);
   border: 1px solid rgba(255, 255, 255, 0.09);
   color: var(--indax-text-secondary);
-  border-radius: 999px;
+  border-radius: 0;
   padding: 5px 12px;
   font-size: 12.5px;
   cursor: pointer;
@@ -487,7 +539,7 @@ kbd {
   align-items: center;
   gap: 11px;
   padding: 10px 12px;
-  border-radius: 13px;
+  border-radius: 0;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: color-mix(in srgb, var(--indax-panel) 70%, transparent);
 }
@@ -503,7 +555,7 @@ kbd {
   letter-spacing: 0.04em;
   color: var(--indax-mint);
   border: 1px solid color-mix(in srgb, var(--indax-mint) 45%, transparent);
-  border-radius: 999px;
+  border-radius: 0;
   padding: 2px 8px;
   flex: none;
 }
@@ -511,7 +563,7 @@ kbd {
   background: var(--indax-elevated);
   border: 1px solid rgba(255, 255, 255, 0.09);
   color: var(--indax-text);
-  border-radius: 9px;
+  border-radius: 0;
   padding: 6px 11px;
   font-size: 12.5px;
   cursor: pointer;
@@ -535,7 +587,7 @@ kbd {
   width: 100%;
   background: var(--indax-raised);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 10px;
+  border-radius: 0;
   color: var(--indax-text);
   padding: 10px 12px;
   font-size: 14px;
@@ -548,7 +600,7 @@ kbd {
   border: 0;
   color: #04120b;
   font-weight: 650;
-  border-radius: 10px;
+  border-radius: 0;
   padding: 10px 16px;
   font-size: 14px;
   cursor: pointer;
@@ -560,7 +612,7 @@ kbd {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--indax-text-secondary);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 9px 14px;
   font-size: 13px;
   cursor: pointer;
@@ -585,14 +637,14 @@ kbd {
   gap: 6px;
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 12px;
+  border-radius: 0;
   color: var(--indax-text-secondary);
   font-size: 11.5px;
   padding: 8px 4px;
   cursor: pointer;
 }
 .bg-preset.sel { border-color: var(--indax-mint); color: var(--indax-text); }
-.bg-thumb { width: 100%; height: 34px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.10); }
+.bg-thumb { width: 100%; height: 34px; border-radius: 0; border: 1px solid rgba(255, 255, 255, 0.10); }
 .thumb-carbon { background: radial-gradient(120px 60px at 30% 0%, rgba(52,211,153,.35), transparent), linear-gradient(180deg,#050807,#000); }
 .thumb-midnight { background: radial-gradient(120px 60px at 70% 0%, rgba(94,234,212,.28), transparent), linear-gradient(180deg,#04070c,#000); }
 .thumb-forest { background: radial-gradient(120px 60px at 50% 0%, rgba(6,78,59,.8), transparent), linear-gradient(180deg,#04100b,#000); }

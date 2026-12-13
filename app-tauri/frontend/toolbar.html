@@ -10,12 +10,12 @@
 </head>
 <body>
   <div class="tabsbar">
-    <div id="tabs" class="tabs" role="tablist" aria-label="Pestañas"></div>
+    <div id="tabs" class="tabs" data-tauri-drag-region role="tablist" aria-label="Pestañas"></div>
     <button id="new-tab" class="icon-btn" title="Nueva pestaña (Ctrl+T)" aria-label="Nueva pestaña">+</button>
     <button id="update-pill" class="update-pill" type="button" hidden
             title="Hay una versión nueva disponible">⬆ Actualizar</button>
     <span id="ram-indicator" class="ram-indicator" title="Memoria de la app">RAM …</span>
-    <span class="brand" title="Indax">
+    <span class="brand" title="Indax" data-tauri-drag-region>
       <svg viewBox="0 0 512 512" width="20" height="20" aria-hidden="true">
         <circle cx="256" cy="256" r="168" fill="none" stroke="#34D399" stroke-width="40"/>
         <text x="256" y="264" text-anchor="middle" dominant-baseline="central"
@@ -24,6 +24,11 @@
       </svg>
       <span>IND<span class="mint">A</span>X</span>
     </span>
+    <div class="win-controls">
+      <button id="wc-min" class="win-btn" type="button" title="Minimizar" aria-label="Minimizar">–</button>
+      <button id="wc-max" class="win-btn" type="button" title="Maximizar" aria-label="Maximizar">▢</button>
+      <button id="wc-close" class="win-btn win-close" type="button" title="Cerrar" aria-label="Cerrar">×</button>
+    </div>
   </div>
 
   <div class="addressbar">

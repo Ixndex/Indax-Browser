@@ -66,6 +66,8 @@ Pendientes / mejoras futuras
       — hasta entonces el latest.json publicado cubre solo Linux
 [ x ] Despliegue TLS verificado en local: Caddy con CA interna +
       Indax Sync en Docker, registro/login/sync de la NTP sobre HTTPS
+[ x ] Ventana sin marco + rail izquierdo de cuentas, Times New Roman
+      y esquinas rectas, modo portable con datos junto al exe
 [ ] Despliegue público real con dominio propio (requiere tu DNS/VPS:
       la plantilla está verificada en local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web

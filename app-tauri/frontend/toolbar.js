@@ -177,6 +177,13 @@ updatePill.addEventListener("click", () => {
   });
 });
 
+/* Controles de ventana (marco propio: la ventana va sin decoraciones
+   del SO y la tabsbar hace de región de arrastre). */
+const currentWin = window.__TAURI__.window.getCurrentWindow();
+document.getElementById("wc-min").addEventListener("click", () => currentWin.minimize());
+document.getElementById("wc-max").addEventListener("click", () => currentWin.toggleMaximize());
+document.getElementById("wc-close").addEventListener("click", () => currentWin.close());
+
 /* Respaldo por polling SOLO hasta que llega el primer evento (los
    listeners de arriba lo detienen con stopPolling). Cubre la carrera de
    arranque (eventos emitidos antes de registrar los listeners). */

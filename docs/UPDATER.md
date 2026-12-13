@@ -35,6 +35,14 @@ npx tauri signer generate --write-keys ~/.indax-updater.key --password "" --ci
 #            la clave pública resultante va en tauri.conf.json (plugins.updater.pubkey)
 ```
 
+> **Caso real (0.1.4):** la clave inicial se perdió al limpiar `/tmp`
+> donde vivía. Se generó una nueva (pubkey en `tauri.conf.json` desde
+> la 0.1.4) y la privada se guarda ahora en el workspace como
+> `.indax-updater.key` (ignorado por git). Las instalaciones con la
+> pubkey anterior no auto-actualizarán a la 0.1.4: actualización
+> manual una vez. Moraleja: respalda la clave en un gestor de
+> contraseñas Y en los secrets de GitHub, no solo en disco temporal.
+
 - **Si pierdes la clave privada**, las apps ya instaladas no podrán
   verificar updates futuros: habrá que distribuir una release nueva
   **sin** auto-update sobre la anterior (nueva clave pública) y que los

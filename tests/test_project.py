@@ -94,7 +94,8 @@ class TestNewTab(unittest.TestCase):
         # Página principal profesional: calendario, tiempo, sidebar de cuentas
         for needle in ("cal-grid", "weather-temp", "sidebar", "account-form",
                        "account-list", "blur-range", "city-input",
-                       "bg-presets", "accent-swatches", "suggestions"):
+                       "bg-presets", "accent-swatches", "suggestions",
+                       "rail-left", "rail-add", "rail-accounts"):
             self.assertIn(needle, html)
 
     def test_newtab_js_features(self):
@@ -583,7 +584,8 @@ class TestTauriApp(unittest.TestCase):
         for needle in ("add_child", "get_window", "eval_with_callback", "new_tab",
                        "indax.internal", "set_focus", "initialization_script",
                        "can_go_back", "record_navigation", "emit_to",
-                       "spawn_webview", "discard_after", "memory_totals"):
+                       "spawn_webview", "discard_after", "memory_totals",
+                       "apply_portable_env", "emit_to"):
             self.assertIn(needle, main_rs)
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("canGoBack", toolbar_js)

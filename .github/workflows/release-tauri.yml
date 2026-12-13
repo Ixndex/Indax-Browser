@@ -111,10 +111,13 @@ jobs:
           exe = sorted(glob.glob("app-tauri/src-tauri/target/**/release/indax.exe", recursive=True))[0]
           with zipfile.ZipFile(os.environ["EXE_OUT"], "w", zipfile.ZIP_DEFLATED) as z:
               z.write(exe, "Indax.exe")
+              z.writestr("indax-portable.txt", "Modo portable: los datos se guardan en indax-data/ junto a Indax.exe\n")
           print("portable:", os.environ["EXE_OUT"])
           PY
           elif [ "${{ matrix.os }}" = "macos-latest" ]; then
             ARCH=$([ "${{ matrix.name }}" = "macos-arm64" ] && echo arm64 || echo x64)
+            APPDIR=$(dirname "$(find app-tauri/src-tauri/target -path '*/bundle/macos/Indax.app' -print -quit)")
+            touch "$APPDIR/Indax.app/Contents/MacOS/indax-portable.txt"
             (cd app-tauri/src-tauri/target && zip -qr "release/bundle/portable/Indax_${VER}_macos-${ARCH}-portable.zip" "$(dirname "$(find . -path '*/bundle/macos/Indax.app' -print -quit)")/Indax.app")
           fi
           ls -lh app-tauri/src-tauri/target/release/bundle/portable/ || true

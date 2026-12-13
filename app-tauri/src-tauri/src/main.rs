@@ -938,7 +938,31 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 
 /* ---------------- arranque ---------------- */
 
+/// Modo portable: si hay un marcador `indax-portable.txt` junto al
+/// ejecutable (lo trae el zip portable) o INDAX_PORTABLE=1, todos los
+/// datos/temporales de la app (perfil, cachés) se guardan en
+/// `<dir del exe>/indax-data/` en vez de las carpetas del sistema.
+fn apply_portable_env() {
+    let flagged = std::env::var(concat!("IND", "AX_PORTABLE"))
+        .map(|v| v == "1")
+        .unwrap_or(false);
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+    let Some(dir) = exe_dir else { return };
+    if !flagged && !dir.join("indax-portable.txt").exists() {
+        return;
+    }
+    let base = dir.join("indax-data");
+    let _ = std::fs::create_dir_all(&base);
+    std::env::set_var("XDG_DATA_HOME", base.join("xdg-data"));
+    std::env::set_var("XDG_CACHE_HOME", base.join("xdg-cache"));
+    std::env::set_var("APPDATA", base.join("roaming"));
+    std::env::set_var("LOCALAPPDATA", base.join("local"));
+}
+
 fn main() {
+    apply_portable_env();
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState(Mutex::new(Inner::default())))

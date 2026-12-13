@@ -358,7 +358,34 @@
       }
       accountListEl.appendChild(li);
     });
+    renderRailAccounts();
   }
+
+  /* Rail izquierdo de iconos: cambiar de cuenta con un clic, + para añadir. */
+  var railAccountsEl = document.getElementById("rail-accounts");
+  function renderRailAccounts() {
+    railAccountsEl.innerHTML = "";
+    accounts.forEach(function (a) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "rail-account" + (a.id === activeAccountId ? " active" : "");
+      btn.style.background = a.color || "#34D399";
+      btn.textContent = (a.name || "I").charAt(0).toUpperCase();
+      btn.title = a.name + (a.email ? " · " + a.email : "") +
+        (a.id === activeAccountId ? " (activa)" : "");
+      btn.setAttribute("aria-label", "Cambiar a la cuenta " + a.name);
+      btn.addEventListener("click", function () {
+        if (a.id !== activeAccountId) switchToAccount(a.id);
+      });
+      railAccountsEl.appendChild(btn);
+    });
+  }
+  document.getElementById("rail-add").addEventListener("click", function () {
+    openSidebar("accounts-section");
+    setTimeout(function () {
+      document.getElementById("account-name").focus();
+    }, 350);
+  });
 
   document.getElementById("account-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -1145,6 +1172,11 @@
     if (!force && cache && cache.city === city &&
         Date.now() - cache.ts < 30 * 60 * 1000) {
       renderWeather(cache.data);
+      return;
+    }
+    if (!force) {
+      // No bloquear el primer pintado: el tiempo llega tras el arranque.
+      setTimeout(function () { loadWeather(true); }, 700);
       return;
     }
     var geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name=" +

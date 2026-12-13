@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.1.4] — 2026-12-13
+
+### Añadido
+
+- **Ventana sin marco en Tauri**: pestañas junto al borde superior,
+  controles propios (minimizar/maximizar/cerrar) y región de arrastre
+  en las zonas no interactivas.
+- **Rail izquierdo de iconos** en la página principal: avatares de
+  cuenta (clic cambia de cuenta) y botón `+` para añadir una.
+- **Modo portable**: con marcador `indax-portable.txt` junto al
+  ejecutable (o `INDAX_PORTABLE=1`), perfil, cachés y temporales viven en
+  `indax-data/` junto a la app. Los zips portables lo incluyen.
+
+### Diseño
+
+- Fuente **Times New Roman** (Liberation Serif de reserva) en NTP,
+  toolbar y WebKitGTK.
+- **Esquinas rectas** (radio 0) en paneles, tarjetas, inputs y botones;
+  los elementos circulares (avatares, día actual) se conservan.
+
+### Optimizado
+
+- Release con `panic=abort` e incremental desactivado
+  (binario ~7,0 MB frente a 9,3 MB).
+- El tiempo de la NTP se pide tras el primer pintado.
+
+### Corregido
+
+- Zip portable de Windows: `Indax.exe` ahora va en la raíz (antes el
+  zip guardaba rutas `tmp/opencode/…` al comprimir con rutas absolutas).
+- WebKitGTK: la pestaña recreada tras Ctrl+W quedaba en negro
+  (ya venía en la 0.1.3; aquí se suma el rediseño completo).
+
+### Seguridad / notas
+
+- **Rotación de la clave del updater**: la clave inicial se perdió al
+  limpiar `/tmp` (no estaba versionada, como es correcto, pero tampoco
+  respaldada). La 0.1.4 publica con clave nueva: las instalaciones
+  0.1.2/0.1.3 **no** auto-actualizarán a la 0.1.4 (actualización manual
+  una sola vez). La clave privada vigente vive solo en el workspace
+  (`.indax-updater.key`, ignorada por git) y debe pasar a los secretos
+  de GitHub cuanto antes (ver `docs/UPDATER.md`).
+
+### Verificado
+
+- Capturas: ventana sin marco con controles, rail de cuentas con su +
+  funcionando, clics de pestañas, modo portable creando `indax-data/`
+  junto al ejecutable, WebKitGTK tras Ctrl+W, historial SPA.
+- Paquetes 0.1.4 firmados (deb/rpm/pacman ~3,0 MiB, AppImage 78,01 MiB)
+  con `SHA256SUMS.txt`; `.deb` instalado en `ubuntu:24.04` limpio.
+
 ## [0.1.3] — 2026-12-13
 
 ### Añadido

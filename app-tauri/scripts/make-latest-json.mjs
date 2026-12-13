@@ -62,6 +62,10 @@ function walk(dir, acc = []) {
 const platforms = {};
 for (const sigPath of walk(BUNDLE_DIR)) {
   const artifact = sigPath.slice(0, -".sig".length);
+  // Solo artefactos de ESTA versión (bundle/ puede arrastrar .sig viejos
+  // de builds anteriores; firmar la plataforma con uno ajeno rompería
+  // la verificación en el cliente).
+  if (!path.basename(artifact).includes(VERSION)) continue;
   if (!fs.existsSync(artifact)) continue;
   const rel = path.relative(BUNDLE_DIR, artifact);
   const platform = platformFor(artifact, rel);

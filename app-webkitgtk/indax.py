@@ -77,7 +77,9 @@ def is_ntp_url(url):
 def build_css():
     b, m, t = C["black"], C["mint"], C["text"]
     return f"""
-window, .indax-bg {{ background-color: {b['pure']}; color: {t['primary']}; }}
+window, .indax-bg {{ background-color: {b['pure']}; color: {t['primary']};
+                     font-family: "Times New Roman", "Liberation Serif", serif; }}
+button, entry, label {{ font-family: "Times New Roman", "Liberation Serif", serif; }}
 .indax-tabsbar {{
     background-color: {b['abyss']};
     border-bottom: 1px solid alpha({m['soft']}, 0.14);
@@ -89,7 +91,7 @@ window, .indax-bg {{ background-color: {b['pure']}; color: {t['primary']}; }}
     padding: 7px 8px;
 }}
 .indax-tab {{ background-color: transparent; background-image: none; border: none;
-              border-radius: 10px 10px 0 0;
+              border-radius: 0;
               color: {t['secondary']}; padding: 7px 10px; }}
 .indax-tab:hover {{ background-color: {b['panel']}; }}
 .indax-tab.active {{ background-color: {b['pure']}; background-image: none;
@@ -99,17 +101,17 @@ window, .indax-bg {{ background-color: {b['pure']}; color: {t['primary']}; }}
                     color: {t['muted']}; padding: 0 2px; box-shadow: none; }}
 .indax-tab-close:hover {{ color: {C['semantic']['danger']}; }}
 .indax-navbtn {{ background: transparent; background-image: none; border: none;
-                border-radius: 16px;
+                border-radius: 0;
                 color: {t['secondary']}; padding: 6px 10px; box-shadow: none; }}
 .indax-navbtn:hover:not(:disabled) {{ background-color: {b['hover']}; color: {m['primary']}; }}
 .indax-navbtn:disabled {{ opacity: 0.32; }}
 .indax-omnibox {{ background-color: {b['raised']}; background-image: none;
-                  border: 1px solid alpha({m['soft']}, 0.14); border-radius: 16px;
+                  border: 1px solid alpha({m['soft']}, 0.14); border-radius: 0;
                   color: {t['primary']}; padding: 6px 14px; }}
 .indax-omnibox:focus {{ border-color: alpha({m['primary']}, 0.38); }}
 .indax-newtab-btn {{ background: transparent; background-image: none; border: none;
                     color: {t['secondary']};
-                    font-size: 18px; padding: 4px 9px; border-radius: 14px;
+                    font-size: 18px; padding: 4px 9px; border-radius: 0;
                     box-shadow: none; }}
 .indax-newtab-btn:hover {{ background-color: {b['hover']}; color: {m['primary']}; }}
 .indax-brand {{ color: {t['primary']}; font-weight: bold; letter-spacing: 2px;
