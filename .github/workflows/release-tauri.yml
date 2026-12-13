@@ -168,19 +168,29 @@ jobs:
             rm -f latest.json
           fi
 
-      - name: Publicar en la Release del tag
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: |
-            artifacts/**/*.deb
-            artifacts/**/*.rpm
-            artifacts/**/*.AppImage
-            artifacts/**/*.tar.gz
-            artifacts/**/*.exe
-            artifacts/**/*.msi
-            artifacts/**/*.dmg
-            artifacts/**/*.zip
-            artifacts/**/SHA256SUMS.txt
-            latest.json
-          fail_on_unmatched_files: false
+      - name: Publicar en la Release (repo público de releases)
+        env:
+          # Con el secreto RELEASES_TOKEN (PAT con contents:write en el
+          # repo público) se publica allí; sin él, en este mismo repo.
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          TARGET_REPO: ${{ secrets.RELEASES_TOKEN && 'Ixndex/Indax-Releases' || github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          ver = os.environ["TAG"].lstrip("v")
+          t = Path("CHANGELOG.md").read_text()
+          start = t.find(f"## [{ver}]")
+          notes = t[start:t.find("\n## [", start + 1)].strip() if start >= 0 else f"Indax v{ver}"
+          Path("release-notes-ci.md").write_text(notes + "\n")
+          PY
+          FILES=$(find artifacts -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.zip' -o -name '*.sig' \) | sort)
+          [ -f artifacts/SHA256SUMS.txt ] && FILES="$FILES artifacts/SHA256SUMS.txt"
+          [ -f latest.json ] && FILES="$FILES latest.json"
+          if gh release view "$TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$TARGET_REPO" $FILES --clobber
+            gh release edit "$TAG" --repo "$TARGET_REPO" --title "Indax $TAG" --notes-file release-notes-ci.md
+          else
+            gh release create "$TAG" --repo "$TARGET_REPO" --title "Indax $TAG" --notes-file release-notes-ci.md $FILES
+          fi

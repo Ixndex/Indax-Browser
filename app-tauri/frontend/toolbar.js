@@ -85,6 +85,23 @@ function renderTabs(tabs) {
 }
 
 function renderNav(state) {
+  // Splash mandado por el estado del backend (no solo por eventos):
+  // inmune a que el evento "installing" se emita antes del listener.
+  if (state.updateState === "installing") {
+    splashEl.hidden = false;
+    splashStatus.textContent =
+      "Actualizando a v" + (state.updateVersion || "") + "… " +
+      (state.updatePct >= 0 ? state.updatePct + "%" : "");
+    if (state.updatePct >= 0) splashFill.style.width = state.updatePct + "%";
+  } else {
+    splashEl.hidden = true;
+    if (state.updateState === "error") {
+      updatePill.hidden = false;
+      updatePill.disabled = false;
+      updatePill.textContent = "⬆ Actualizar (error, reintentar)";
+    }
+    stopPolling(); // sin instalación en curso, los eventos ya bastan
+  }
   // Ctrl+L pulsado dentro de una página web: el backend lo marca y lo
   // consumimos aquí vía poll (ver get_state en el backend Rust).
   if (state.focusAddress && document.activeElement !== omnibox) {
@@ -154,9 +171,9 @@ function stopPolling() {
     pollTimer = null;
   }
 }
-event.listen("indax-tabs", (e) => { stopPolling(); renderTabs(e.payload); })
+event.listen("indax-tabs", (e) => renderTabs(e.payload))
   .catch((err) => console.error("listen indax-tabs", err));
-event.listen("indax-nav", (e) => { stopPolling(); renderNav(e.payload); })
+event.listen("indax-nav", (e) => renderNav(e.payload))
   .catch((err) => console.error("listen indax-nav", err));
 
 /* Pill de actualización: el backend avisa por evento al encontrar una
@@ -176,6 +193,33 @@ updatePill.addEventListener("click", () => {
     updatePill.textContent = "⬆ Actualizar (error, reintentar)";
   });
 });
+
+/* Splash de actualización: al abrir, si hay versión nueva el backend la
+   instala solo mostrando esta pantalla con el progreso real. */
+const splashEl = document.getElementById("update-splash");
+const splashFill = document.getElementById("splash-fill");
+const splashStatus = document.getElementById("splash-status");
+event.listen("indax-update-installing", (e) => {
+  stopPolling();
+  splashEl.hidden = false;
+  splashFill.style.width = "0%";
+  splashStatus.textContent =
+    "Actualizando a v" + ((e.payload && e.payload.version) || "") + "…";
+}).catch((err) => console.error("listen indax-update-installing", err));
+event.listen("indax-update-progress", (e) => {
+  const p = e.payload || {};
+  if (p.total) {
+    const pct = Math.min(100, Math.round((p.downloaded * 100) / p.total));
+    splashFill.style.width = pct + "%";
+    splashStatus.textContent = "Descargando actualización… " + pct + "%";
+  }
+}).catch((err) => console.error("listen indax-update-progress", err));
+event.listen("indax-update-error", () => {
+  splashEl.hidden = true;
+  updatePill.hidden = false;
+  updatePill.disabled = false;
+  updatePill.textContent = "⬆ Actualizar (error, reintentar)";
+}).catch((err) => console.error("listen indax-update-error", err));
 
 /* Controles de ventana (marco propio: la ventana va sin decoraciones
    del SO y la tabsbar hace de región de arrastre). */

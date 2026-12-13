@@ -83,6 +83,9 @@ struct NavOut {
     focus_address: bool, // el JS lo consume (poll) y enfoca el omnibox
     can_go_back: bool,
     can_go_forward: bool,
+    update_state: String, // "none" | "installing" | "error" (splash de la toolbar)
+    update_version: String,
+    update_pct: i32, // -1 = indeterminado
     ram_total_mb: u64,
     ram_main_mb: u64,
     ram_web_mb: u64,
@@ -159,6 +162,10 @@ struct Inner {
     active: Option<String>,
     counter: u64,
     pending_focus: bool, // petición de enfocar el omnibox (Ctrl+L en una página)
+    updating: bool, // splash de actualización visible (pestañas ocultas)
+    update_state: String,
+    update_version: String,
+    update_pct: i32,
 }
 
 impl Default for Inner {
@@ -175,6 +182,10 @@ impl Default for Inner {
             active: None,
             counter: 0,
             pending_focus: false,
+            updating: false,
+            update_state: String::new(),
+            update_version: String::new(),
+            update_pct: -1,
         }
     }
 }
@@ -381,6 +392,9 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
         .unwrap_or((false, false));
     let (ram_main, ram_web) = memory_totals(&mut inner);
     let discarded_count = inner.infos.values().filter(|t| t.discarded).count() as u64;
+    let update_state = inner.update_state.clone();
+    let update_version = inner.update_version.clone();
+    let update_pct = inner.update_pct;
     let nav = inner
         .active
         .as_ref()
@@ -395,6 +409,9 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             ram_main_mb: ram_main,
             ram_web_mb: ram_web,
             discarded_count,
+            update_state: update_state.clone(),
+            update_version: update_version.clone(),
+            update_pct,
         })
         .unwrap_or(NavOut {
             url: String::new(),
@@ -406,6 +423,9 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             ram_main_mb: ram_main,
             ram_web_mb: ram_web,
             discarded_count,
+            update_state,
+            update_version,
+            update_pct,
         });
     StateOut { tabs, nav }
 }
@@ -421,6 +441,18 @@ fn emit_state(app: &AppHandle) {
 }
 
 fn apply_layout(app: &AppHandle) {
+    // Durante la actualización el splash (webview de la toolbar a pantalla
+    // completa) no debe quedar tapado por las pestañas.
+    {
+        let state = app.state::<AppState>();
+        let inner = state.0.lock().expect("lock estado");
+        if inner.updating {
+            for view in inner.views.values() {
+                let _ = view.hide();
+            }
+            return;
+        }
+    }
     let (w, h) = logical_size(app);
     let rect = Rect {
         position: Position::Logical(LogicalPosition::new(0.0, TOOLBAR_H)),
@@ -921,6 +953,96 @@ fn get_state(app: AppHandle) -> StateOut {
     snapshot(&app, true) // el poll JS consume la petición de foco
 }
 
+fn set_updating(app: &AppHandle, on: bool) {
+    {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        inner.updating = on;
+    }
+    if on {
+        let state = app.state::<AppState>();
+        let views: Vec<Webview> = {
+            let inner = state.0.lock().expect("lock estado");
+            inner.views.values().cloned().collect()
+        };
+        for view in views {
+            let _ = view.hide();
+        }
+    } else {
+        apply_layout(app);
+    }
+}
+
+/// Descarga con progreso (eventos a la toolbar para el splash), verifica
+/// la firma, instala y relanza. En error: restaura las pestañas y avisa.
+async fn download_install(app: AppHandle, update: tauri_plugin_updater::Update) {
+    let version = update.version.clone();
+    {
+        let state = app.state::<AppState>();
+        let mut inner = state.0.lock().expect("lock estado");
+        inner.update_state = "installing".to_string();
+        inner.update_version = version.clone();
+        inner.update_pct = -1;
+    }
+    set_updating(&app, true);
+    let _ = app.emit_to(
+        "main",
+        "indax-update-installing",
+        serde_json::json!({ "version": version }),
+    );
+    let app_progress = app.clone();
+    let last_pct = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX));
+    let result = update
+        .download_and_install(
+            move |downloaded: usize, total: Option<u64>| {
+                if let Some(t) = total {
+                    if t > 0 {
+                        let pct = (downloaded as u64 * 100) / t;
+                        let prev = last_pct.load(std::sync::atomic::Ordering::SeqCst);
+                        if pct != prev {
+                            last_pct.store(pct, std::sync::atomic::Ordering::SeqCst);
+                            {
+                                let state = app_progress.state::<AppState>();
+                                let mut inner = state.0.lock().expect("lock estado");
+                                inner.update_pct = pct as i32;
+                            }
+                            let _ = app_progress.emit_to(
+                                "main",
+                                "indax-update-progress",
+                                serde_json::json!({
+                                    "downloaded": downloaded,
+                                    "total": t,
+                                }),
+                            );
+                        }
+                    }
+                }
+            },
+            || {},
+        )
+        .await;
+    match result {
+        Ok(()) => {
+            eprintln!("[indax] actualización instalada; relanzando");
+            app.restart();
+        }
+        Err(e) => {
+            eprintln!("[indax] actualización falló: {e}");
+            {
+                let state = app.state::<AppState>();
+                let mut inner = state.0.lock().expect("lock estado");
+                inner.update_state = "error".to_string();
+            }
+            set_updating(&app, false);
+            let _ = app.emit_to(
+                "main",
+                "indax-update-error",
+                serde_json::json!({ "message": e.to_string() }),
+            );
+        }
+    }
+}
+
 /// Descarga, verifica la firma e instala la actualización disponible;
 /// después relanza la app (en Windows el instalador NSIS reinicia solo).
 #[tauri::command]
@@ -929,11 +1051,8 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
         return Ok(());
     };
-    update
-        .download_and_install(|_downloaded, _total| {}, || {})
-        .await
-        .map_err(|e| e.to_string())?;
-    app.restart();
+    download_install(app, update).await;
+    Ok(())
 }
 
 /* ---------------- arranque ---------------- */
@@ -998,15 +1117,10 @@ fn main() {
                 match upd_handle.updater() {
                     Ok(updater) => match updater.check().await {
                         Ok(Some(update)) => {
+                            // Al abrir, si hay versión nueva se instala sola
+                            // mostrando el splash «Indax» con barra de progreso.
                             eprintln!("[indax] actualización disponible: {}", update.version);
-                            let _ = upd_handle.emit_to(
-                                "main",
-                                "indax-update",
-                                serde_json::json!({
-                                    "version": update.version,
-                                    "body": update.body,
-                                }),
-                            );
+                            download_install(upd_handle, update).await;
                         }
                         Ok(None) => eprintln!("[indax] sin actualizaciones"),
                         Err(e) => eprintln!("[indax] chequeo de actualización falló: {e}"),

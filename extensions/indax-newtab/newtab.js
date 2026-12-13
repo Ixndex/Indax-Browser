@@ -673,7 +673,12 @@
       saveSyncConfig();
       syncMsg("Sincronizado: cambios enviados al servidor (rev " + putJson.rev + ").");
     } catch (e) {
-      syncMsg("Sincronización fallida: " + (e.message || "error de red"), true);
+      // Un TypeError de fetch suele ser red caída o certificado TLS no
+      // confiado (p. ej. HTTPS autofirmado): dar la pista concreta.
+      var detalle = e instanceof TypeError
+        ? "error de red o certificado TLS (si usas HTTPS, necesita un certificado válido; en LAN usa HTTP o la CA de tu proxy)"
+        : (e.message || "error de red");
+      syncMsg("Sincronización fallida: " + detalle, true);
     } finally {
       syncInFlight = false;
     }

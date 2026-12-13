@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.1.5] — 2026-12-13
+
+### Añadido
+
+- **Splash de actualización al abrir**: si hay versión nueva, la app la
+  descarga e instala sola mostrando «Indax» iluminado a pantalla completa
+  con barra de progreso real; si falla, restaura las pestañas y deja la
+  pill de reintento.
+- Endpoint del updater apuntando al repo público **Indax-Releases**
+  (el código sigue privado; los binarios son públicos y descargables
+  sin autenticación, requisito del updater).
+
+### Corregido
+
+- Botones de ventana (minimizar/maximizar/cerrar): el set por defecto
+  `core:window:default` no incluye los permisos de acción, así que no
+  hacían nada; añadidos explícitamente a la capability.
+- Errores HTTPS de sincronización: el mensaje distingue fallo de red de
+  error de certificado TLS.
+
+### Verificado
+
+- Splash E2E con servidor de actualización falso (descarga lenta +
+  firma inválida): progreso visible y recuperación limpia al fallar.
+- Cerrar con el botón × termina el proceso (antes no hacía nada).
+- Paquetes 0.1.5 firmados con la clave vigente
+  (deb/rpm/pacman 3,01 MiB, AppImage 78,01 MiB).
+
 ## [0.1.4] — 2026-12-13
 
 ### Añadido

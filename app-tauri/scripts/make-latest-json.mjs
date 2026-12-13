@@ -15,7 +15,9 @@
  *  los paquetes se actualizan con el gestor de paquetes.)
  *
  * Las URLs se construyen como
- *   https://github.com/Ixndex/Indax-Browser/releases/download/<tag>/<fichero>
+ *   https://github.com/Ixndex/Indax-Releases/releases/download/<tag>/<fichero>
+ * El código vive en un repo privado; las releases públicas (descargables
+ * por el updater sin autenticación) van en el repo Indax-Releases.
  * (sobreescribible con INDAX_RELEASE_BASE_URL).
  */
 import fs from "node:fs";
@@ -36,7 +38,7 @@ const TAG = arg("--tag", `v${VERSION}`);
 const BUNDLE_DIR = path.resolve(arg("--bundle-dir", path.join(APP, "src-tauri/target/release/bundle")));
 const OUT = path.resolve(arg("--out", path.join(BUNDLE_DIR, "latest.json")));
 const BASE_URL = (process.env.INDAX_RELEASE_BASE_URL ||
-  `https://github.com/Ixndex/Indax-Browser/releases/download/${TAG}`).replace(/\/+$/, "");
+  `https://github.com/Ixndex/Indax-Releases/releases/download/${TAG}`).replace(/\/+$/, "");
 
 function platformFor(file, relPath) {
   const name = path.basename(file);

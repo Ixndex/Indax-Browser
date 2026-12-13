@@ -110,6 +110,46 @@ body {
 .update-pill:hover { filter: brightness(1.07); }
 .update-pill:disabled { opacity: 0.65; cursor: default; }
 .update-pill[hidden] { display: none !important; }
+/* Splash de actualización a pantalla completa (centrado, "Indax" iluminado) */
+.update-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 22px;
+  background: rgba(0, 0, 0, 0.88);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.update-splash[hidden] { display: none !important; }
+.splash-logo {
+  font-size: 64px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--indax-mint, #34D399);
+  text-shadow: 0 0 18px rgba(52, 211, 153, 0.55), 0 0 46px rgba(52, 211, 153, 0.28);
+}
+.splash-bar {
+  width: min(420px, 70vw);
+  height: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 0;
+}
+.splash-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--indax-mint, #34D399);
+  transition: width 0.2s ease;
+}
+.splash-status {
+  margin: 0;
+  color: var(--indax-text-secondary, #9EC9B2);
+  font-size: 15px;
+}
+
 .win-controls { display: flex; gap: 6px; margin-bottom: 6px; flex: none; }
 .win-btn {
   width: 36px; height: 28px;

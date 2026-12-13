@@ -68,6 +68,10 @@ Pendientes / mejoras futuras
       Indax Sync en Docker, registro/login/sync de la NTP sobre HTTPS
 [ x ] Ventana sin marco + rail izquierdo de cuentas, Times New Roman
       y esquinas rectas, modo portable con datos junto al exe
+[ x ] Splash de actualización al abrir ("Indax" iluminado +
+      barra de progreso, auto-instalación con recuperación si falla)
+[ x ] Controles de ventana (min/máx/cerrar) funcionales: faltaba
+      el permiso ACL core:window:allow-*, verificado cerrando la app
 [ ] Despliegue público real con dominio propio (requiere tu DNS/VPS:
       la plantilla está verificada en local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web
