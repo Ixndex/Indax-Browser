@@ -34,9 +34,11 @@ Pendientes / mejoras futuras
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web
       (script inyectado que traduce el atajo a una navegación interna
       interceptada por el backend; verificado con xdotool bajo Xvfb)
-[ ] Tauri: estado real de atrás/adelante (hoy los botones ejecutan
-      history.back/forward sobre la página; activado/desactivado sin
-      sincronizar porque wry no lo expone)
+[ x ] Tauri: estado real de atrás/adelante — historial mantenido en
+      Rust (pila + índice por pestaña, tests unitarios en Rust),
+      botones habilitados según posición (verificado E2E con capturas)
+[ ] Tauri: las navegaciones SPA (pushState) pueden desincronizar ese
+      historial (solo se cuentan navegaciones del marco principal)
 [ ] Tauri: sustituir el polling de estado (800 ms) por eventos del
     sistema cuando la build los entregue de forma fiable al JS
 [ x ] Empaquetar instaladores Tauri (Linux): .deb de 2,30 MiB

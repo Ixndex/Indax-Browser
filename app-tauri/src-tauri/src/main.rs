@@ -58,6 +58,8 @@ struct NavOut {
     url: String,
     loading: bool,
     focus_address: bool, // el JS lo consume (poll) y enfoca el omnibox
+    can_go_back: bool,
+    can_go_forward: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -66,9 +68,65 @@ struct StateOut {
     nav: NavOut,
 }
 
+/// Historial por pestaña mantenido por Rust (wry no expone canGoBack):
+/// pila de URLs + índice actual + dirección esperada tras back/forward.
+#[derive(Clone)]
+struct Hist {
+    stack: Vec<String>,
+    index: usize,
+    expect_back: bool,
+    expect_fwd: bool,
+}
+
+impl Hist {
+    fn new(first: String) -> Self {
+        Self {
+            stack: vec![first],
+            index: 0,
+            expect_back: false,
+            expect_fwd: false,
+        }
+    }
+
+    fn can_go_back(&self) -> bool {
+        self.index > 0
+    }
+
+    fn can_go_forward(&self) -> bool {
+        self.index + 1 < self.stack.len()
+    }
+
+    /// Registra una navegación del marco principal.
+    fn record(&mut self, url: &str) {
+        let current = self.stack.get(self.index).cloned().unwrap_or_default();
+        if current == url {
+            // Recarga o redirección al mismo destino: sin cambio de historial.
+            self.expect_back = false;
+            self.expect_fwd = false;
+            return;
+        }
+        if self.expect_back && self.index > 0 && self.stack[self.index - 1] == url {
+            self.index -= 1;
+        } else if self.expect_fwd
+            && self.index + 1 < self.stack.len()
+            && self.stack[self.index + 1] == url
+        {
+            self.index += 1;
+        } else {
+            // Navegación nueva: trunca el futuro y apila.
+            self.stack.truncate(self.index + 1);
+            self.stack.push(url.to_string());
+            self.index = self.stack.len() - 1;
+        }
+        self.expect_back = false;
+        self.expect_fwd = false;
+    }
+}
+
 struct Inner {
     views: HashMap<String, Webview>,
     infos: HashMap<String, TabOut>,
+    histories: HashMap<String, Hist>,
     active: Option<String>,
     counter: u64,
     pending_focus: bool, // petición de enfocar el omnibox (Ctrl+L en una página)
@@ -79,6 +137,7 @@ impl Default for Inner {
         Self {
             views: HashMap::new(),
             infos: HashMap::new(),
+            histories: HashMap::new(),
             active: None,
             counter: 0,
             pending_focus: false,
@@ -204,6 +263,12 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
         })
         .collect();
     tabs.sort_by_key(|t| t.id.clone());
+    let (can_go_back, can_go_forward) = inner
+        .active
+        .as_ref()
+        .and_then(|id| inner.histories.get(id))
+        .map(|h| (h.can_go_back(), h.can_go_forward()))
+        .unwrap_or((false, false));
     let nav = inner
         .active
         .as_ref()
@@ -212,11 +277,15 @@ fn snapshot(app: &AppHandle, consume_focus: bool) -> StateOut {
             url: t.url.clone(),
             loading: t.loading,
             focus_address: focus,
+            can_go_back,
+            can_go_forward,
         })
         .unwrap_or(NavOut {
             url: String::new(),
             loading: false,
             focus_address: focus,
+            can_go_back,
+            can_go_forward,
         });
     StateOut { tabs, nav }
 }
@@ -245,6 +314,14 @@ fn apply_layout(app: &AppHandle) {
         } else {
             let _ = view.hide();
         }
+    }
+}
+
+fn record_navigation(app: &AppHandle, id: &str, url: &str) {
+    let state = app.state::<AppState>();
+    let mut inner = state.0.lock().expect("lock estado");
+    if let Some(hist) = inner.histories.get_mut(id) {
+        hist.record(url);
     }
 }
 
@@ -320,12 +397,16 @@ fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String>
                 });
                 return false; // cancelar la navegación ficticia
             }
+            record_navigation(&app_nav, &id_nav, new_url.as_str());
             let u = new_url.to_string();
             let title = title_for_url(&u);
+            let to_ntp = is_ntp_url(&u);
             update_tab(&app_nav, &id_nav, |t| {
                 t.url = u;
                 t.loading = true;
-                if title != "Nueva pestaña" {
+                if to_ntp {
+                    t.title = "Nueva pestaña".to_string();
+                } else {
                     t.title = title;
                 }
             });
@@ -385,6 +466,9 @@ fn create_tab(app: &AppHandle, target: Option<String>) -> Result<String, String>
                 active: true,
             },
         );
+        inner
+            .histories
+            .insert(id.clone(), Hist::new(url.to_string()));
         inner.active = Some(id.clone());
     }
     apply_layout(app);
@@ -457,6 +541,7 @@ fn close_tab_inner(app: &AppHandle, id: &str) {
         let was_active = inner.active.as_deref() == Some(id);
         let view = inner.views.remove(id);
         inner.infos.remove(id);
+        inner.histories.remove(id);
         if was_active {
             inner.active = inner.infos.keys().next().cloned();
         }
@@ -545,9 +630,25 @@ fn navigate(app: AppHandle, url: String) -> Result<(), String> {
     }
 }
 
+fn mark_expect(app: &AppHandle, back: bool) {
+    let state = app.state::<AppState>();
+    let mut inner = state.0.lock().expect("lock estado");
+    if let Some(id) = inner.active.clone() {
+        if let Some(hist) = inner.histories.get_mut(&id) {
+            if back {
+                hist.expect_back = true;
+            } else {
+                hist.expect_fwd = true;
+            }
+        }
+    }
+}
+
 #[tauri::command]
 fn go_back(app: AppHandle) {
-    // El WebView no expone historial por API: JS del propio marco lo hace.
+    // El WebView no expone historial por API: JS del propio marco navega
+    // y Rust clasifica la navegación resultante en record_navigation().
+    mark_expect(&app, true);
     if let Some(view) = active_view(&app) {
         let _ = view.eval("history.back()");
     }
@@ -555,6 +656,7 @@ fn go_back(app: AppHandle) {
 
 #[tauri::command]
 fn go_forward(app: AppHandle) {
+    mark_expect(&app, false);
     if let Some(view) = active_view(&app) {
         let _ = view.eval("history.forward()");
     }
@@ -603,4 +705,38 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error al ejecutar Indax (Tauri)");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Hist;
+
+    #[test]
+    fn push_back_forward() {
+        let mut h = Hist::new("https://a.test/".into());
+        assert!(!h.can_go_back() && !h.can_go_forward());
+        h.record("https://b.test/");
+        assert!(h.can_go_back() && !h.can_go_forward());
+        h.expect_back = true;
+        h.record("https://a.test/");
+        assert!(!h.can_go_back() && h.can_go_forward());
+        h.expect_fwd = true;
+        h.record("https://b.test/");
+        assert!(h.can_go_back() && !h.can_go_forward());
+    }
+
+    #[test]
+    fn new_navigation_truncates_forward_and_reload_is_noop() {
+        let mut h = Hist::new("https://a.test/".into());
+        h.record("https://b.test/");
+        h.expect_back = true;
+        h.record("https://a.test/");
+        // Nueva navegación desde el pasado: trunca el futuro (b queda fuera).
+        h.record("https://c.test/");
+        assert!(h.can_go_back() && !h.can_go_forward());
+        assert_eq!(h.stack, vec!["https://a.test/", "https://c.test/"]);
+        // Recargar la misma URL no duplica entradas.
+        h.record("https://c.test/");
+        assert_eq!(h.stack.len(), 2);
+    }
 }

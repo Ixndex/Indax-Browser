@@ -88,6 +88,9 @@ function renderNav(state) {
     omnibox.focus();
     omnibox.select();
   }
+  // Estado real de historial (mantenido por el backend Rust, Hist).
+  backBtn.disabled = !state.canGoBack;
+  forwardBtn.disabled = !state.canGoForward;
   reloadBtn.textContent = state.loading ? "×" : "⟳";
   reloadBtn.title = state.loading ? "Recargar" : "Recargar (Ctrl+R)";
   if (document.activeElement !== omnibox) {

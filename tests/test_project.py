@@ -226,8 +226,10 @@ class TestTauriApp(unittest.TestCase):
         self.assertEqual(win["backgroundColor"], "#000000")
         main_rs = (self.BASE / "src-tauri/src/main.rs").read_text()
         for needle in ("add_child", "get_window", "eval_with_callback", "new_tab",
-                       "indax.internal", "set_focus", "initialization_script"):
+                       "indax.internal", "set_focus", "initialization_script",
+                       "can_go_back", "record_navigation"):
             self.assertIn(needle, main_rs)
+        self.assertIn("canGoBack", (self.BASE / "frontend/toolbar.js").read_text())
         toolbar_js = (self.BASE / "frontend/toolbar.js").read_text()
         self.assertIn("get_state", toolbar_js)  # polling de estado (respaldo)
 
