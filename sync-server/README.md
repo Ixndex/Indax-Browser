@@ -1,10 +1,12 @@
 # Indax Sync — mini-backend local
 
-Servidor mínimo (Node.js, **cero dependencias**) que guarda **un perfil de
+Servidor mínimo (Node.js, **cero dependencias**) que guarda **perfiles de
 Indax** (cuentas + ajustes por cuenta + accesos + recientes, mismo formato
-`indax-profile` que exportar/importar) y lo sincroniza entre tus
-dispositivos de la **red local**, protegido por una clave de emparejamiento.
-Sin nube, sin cuentas de terceros, sin telemetría: el perfil vive en tu casa.
+`indax-profile` que exportar/importar) y los sincroniza entre tus
+dispositivos de la **red local**. Cada perfil tiene **su clave de
+emparejamiento y su almacén aislado**: varias personas pueden compartir
+servidor sin verse entre ellas. Sin nube, sin cuentas de terceros, sin
+telemetría: los perfiles viven en tu casa.
 
 ## Arrancar
 
@@ -15,12 +17,29 @@ node server.mjs
 PORT=8787 INDAX_SYNC_KEY=pon-una-clave-buena node server.mjs
 ```
 
-Al arrancar imprime la URL en tu LAN (`http://192.168.x.x:8787`) y la clave.
-Si no fijas `INDAX_SYNC_KEY`, se genera una y se guarda en `data/key.txt`
-(permisos 600). El almacén es `data/profile-store.json` (con `rev`, control
-de concurrencia por `x-indax-base-rev`); se puede mover con
+Al arrancar imprime la URL en tu LAN (`http://192.168.x.x:8787`) y los
+perfiles activos. Si no defines ningún perfil, se crea el `default` con una
+clave generada guardada en `data/key.txt` (permisos 600), como siempre. El
+almacén del perfil `default` es `data/profile-store.json` (con `rev`,
+control de concurrencia por `x-indax-base-rev`); el resto vive en
+`data/profiles/<nombre>.json`. La ruta base se puede mover con
 `INDAX_SYNC_DATA=/ruta/fichero.json`. El directorio `data/` está ignorado
-por git: tu perfil y tu clave **no** se suben al repo.
+por git: tus perfiles y claves **no** se suben al repo.
+
+### Varios perfiles (varias personas, un servidor)
+
+```bash
+# Crea un perfil nuevo con clave aleatoria (reinicia el servidor después):
+node server.mjs add-profile bea
+node server.mjs list-profiles
+
+# O defínelos todos por entorno (nombre:clave, separados por comas):
+INDAX_PROFILES="alice:claveA,bea:claveB" node server.mjs
+```
+
+(Los perfiles de `add-profile` se guardan en `data/profiles.json` con
+permisos 600; `INDAX_PROFILES` gana en caso de duplicado, y
+`INDAX_SYNC_KEY` sigue siendo la clave del perfil `default`.)
 
 ## Conectar Indax
 
@@ -50,9 +69,9 @@ contiene datos personales en accesos/ciudades).
 
 | Ruta | Método | Descripción |
 |---|---|---|
-| `/health` | GET | `{ ok: true, service: "indax-sync", version: 1 }` |
-| `/profile` | GET | Header `x-indax-key` → `{ rev, updatedAt, profile }` (401 si clave inválida) |
-| `/profile` | PUT | Headers `x-indax-key` + `x-indax-base-rev` → `{ rev, updatedAt }`; 409 en conflicto, 400 si el JSON no es unperfil Indax, 413 si > 2 MB |
+| `/health` | GET | `{ ok: true, service: "indax-sync", version: 2, profiles: [...] }` |
+| `/profile` | GET | Header `x-indax-key` → `{ rev, updatedAt, profile, namespace }` (401 si clave inválida) |
+| `/profile` | PUT | Headers `x-indax-key` + `x-indax-base-rev` → `{ rev, updatedAt, namespace }`; 409 en conflicto, 400 si el JSON no es un perfil Indax válido, 413 si > 2 MB |
 
 Hay CORS abierto (`*`) a propósito: las NTP corren desde `file://`,
 `chrome-extension://` o `tauri://`, y el servidor es de tu LAN.
@@ -64,9 +83,11 @@ Hay CORS abierto (`*`) a propósito: las NTP corren desde `file://`,
   con la clave podría leer tu perfil). Si lo quieres remoto, ponlo detrás
   de un proxy HTTPS (Caddy, Tailscale, WireGuard…) y usa la URL https.
 - La clave viaja en la cabecera `x-indax-key`, nunca en la URL.
-- Un solo perfil por servidor: pensado para una persona/hogar. Para varias
-  personas haría falta multi-perfil con claves separadas (pendiente).
-- Copia de seguridad: basta copiar `data/profile-store.json`.
+- Cada clave da acceso **solo a su perfil** (espacio aislado por clave):
+  comparte servidor sin compartir datos, pero trata cada clave como una
+  contraseña: quien la tenga, tiene tu perfil de sincronización.
+- Copia de seguridad: basta copiar la carpeta `data/` (o el almacén de
+  cada perfil en `data/profiles/<nombre>.json`).
 
 ## Probarlo en 30 segundos
 

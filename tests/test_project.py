@@ -285,6 +285,97 @@ class TestSyncServer(unittest.TestCase):
                 proc.wait(timeout=5)
 
 
+class TestSyncServerMultiProfile(unittest.TestCase):
+    """Multi-perfil: cada clave tiene su propio almacén aislado."""
+
+    @unittest.skipUnless(shutil.which("node"), "node no disponible")
+    def test_isolation_and_add_profile(self):
+        import re
+        import time
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        base = f"http://127.0.0.1:{port}"
+        profile = {
+            "app": "indax-profile", "version": 1,
+            "accounts": [{"id": "guest", "name": "De Alice", "email": "",
+                          "color": "#34D399"}],
+            "activeAccountId": "guest", "dataByAccount": {},
+        }
+
+        def req(method, path, headers=None, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            r = urllib.request.Request(base + path, data=data, method=method,
+                                         headers=headers or {})
+            try:
+                with urllib.request.urlopen(r, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read().decode())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode())
+
+        def wait_health():
+            deadline = time.time() + 10
+            while time.time() < deadline:
+                try:
+                    code, body = req("GET", "/health")
+                    if code == 200:
+                        return body
+                except Exception:
+                    pass
+                time.sleep(0.2)
+            self.fail("el servidor multi-perfil no respondió")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_file = str(Path(tmp) / "store.json")
+            env = dict(os.environ, PORT=str(port),
+                       INDAX_SYNC_DATA=data_file,
+                       INDAX_PROFILES="alice:clave-alice,bea:clave-bea")
+            env.pop("IND" + "AX_SYNC_KEY", None)  # sin clave única heredada
+            proc = subprocess.Popen(
+                ["node", str(ROOT / "sync-server/server.mjs")], env=env,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                health = wait_health()
+                self.assertEqual(sorted(health["profiles"]), ["alice", "bea"])
+                h_alice = {"x-indax-key": "clave-alice",
+                           "content-type": "application/json"}
+                h_bea = {"x-indax-key": "clave-bea",
+                         "content-type": "application/json"}
+                code, body = req("PUT", "/profile",
+                                 {**h_alice, "x-indax-base-rev": "0"}, profile)
+                self.assertEqual((code, body["rev"], body["namespace"]), (200, 1, "alice"))
+                code, body = req("GET", "/profile", h_bea)
+                self.assertEqual((code, body["rev"], body["profile"]), (200, 0, None))
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+            # add-profile por CLI y arranque con el fichero resultante
+            cli_env = dict(os.environ, INDAX_SYNC_DATA=data_file)
+            out = subprocess.run(
+                ["node", str(ROOT / "sync-server/server.mjs"),
+                 "add-profile", "carol"],
+                env=cli_env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            m = re.search(r"Clave de emparejamiento: ([0-9a-f]+)", out.stdout)
+            self.assertIsNotNone(m, out.stdout)
+            carol_key = m.group(1)
+
+            proc = subprocess.Popen(
+                ["node", str(ROOT / "sync-server/server.mjs")], env=env,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                health = wait_health()
+                self.assertIn("carol", health["profiles"])
+                code, body = req("GET", "/profile",
+                                 {"x-indax-key": carol_key})
+                self.assertEqual((code, body["namespace"], body["rev"]),
+                                 (200, "carol", 0))
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+
 class TestTauriApp(unittest.TestCase):
     """Alternativa elegida: Tauri ligero multiplataforma (WebView del SO)."""
 
