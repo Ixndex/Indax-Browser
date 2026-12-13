@@ -384,7 +384,7 @@
     portableMsgEl.hidden = false;
   }
 
-  async function exportProfile() {
+  async function buildProfilePayload() {
     var dataByAccount = {};
     for (var i = 0; i < accounts.length; i++) {
       var acc = accounts[i];
@@ -395,7 +395,7 @@
       ]);
       dataByAccount[acc.id] = { settings: results[0], tiles: results[1], recents: results[2] };
     }
-    var payload = {
+    return {
       app: "indax-profile",
       version: 1,
       exportedAt: new Date().toISOString(),
@@ -403,6 +403,45 @@
       activeAccountId: activeAccountId,
       dataByAccount: dataByAccount
     };
+  }
+
+  function applyProfilePayload(payload) {
+    if (!payload || payload.app !== "indax-profile" ||
+        !Array.isArray(payload.accounts) || !payload.accounts.length ||
+        typeof payload.dataByAccount !== "object" || !payload.dataByAccount) {
+      throw new Error("formato no válido");
+    }
+    var clean = payload.accounts
+      .map(function (a) {
+        return {
+          id: String((a && a.id) || ""),
+          name: String((a && a.name) || "").slice(0, 30),
+          email: String((a && a.email) || "").slice(0, 60),
+          color: String((a && a.color) || "#34D399")
+        };
+      })
+      .filter(function (a) { return a.id && a.name; });
+    if (!clean.length) throw new Error("sin cuentas válidas");
+    accounts = clean;
+    for (var i = 0; i < accounts.length; i++) {
+      var d = payload.dataByAccount[accounts[i].id] || {};
+      if (d.settings && typeof d.settings === "object") {
+        storeSet(settingsKey(accounts[i].id), mergeSettings(d.settings));
+      }
+      if (Array.isArray(d.tiles)) storeSet(tilesKey(accounts[i].id), d.tiles);
+      if (Array.isArray(d.recents)) storeSet(recentsKey(accounts[i].id), d.recents);
+    }
+    activeAccountId = accounts.some(function (a) { return a.id === payload.activeAccountId; })
+      ? payload.activeAccountId
+      : accounts[0].id;
+    saveAccounts();
+    renderAccounts();
+    tick();
+    loadAccountData(activeAccountId, null);
+  }
+
+  async function exportProfile() {
+    var payload = await buildProfilePayload();
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
@@ -426,43 +465,139 @@
     if (!file) return;
     try {
       var payload = JSON.parse(await file.text());
-      if (!payload || payload.app !== "indax-profile" ||
-          !Array.isArray(payload.accounts) || !payload.accounts.length ||
-          typeof payload.dataByAccount !== "object" || !payload.dataByAccount) {
-        throw new Error("formato no válido");
-      }
-      var clean = payload.accounts
-        .map(function (a) {
-          return {
-            id: String((a && a.id) || ""),
-            name: String((a && a.name) || "").slice(0, 30),
-            email: String((a && a.email) || "").slice(0, 60),
-            color: String((a && a.color) || "#34D399")
-          };
-        })
-        .filter(function (a) { return a.id && a.name; });
-      if (!clean.length) throw new Error("sin cuentas válidas");
-      accounts = clean;
-      for (var i = 0; i < accounts.length; i++) {
-        var d = payload.dataByAccount[accounts[i].id] || {};
-        if (d.settings && typeof d.settings === "object") {
-          storeSet(settingsKey(accounts[i].id), mergeSettings(d.settings));
-        }
-        if (Array.isArray(d.tiles)) storeSet(tilesKey(accounts[i].id), d.tiles);
-        if (Array.isArray(d.recents)) storeSet(recentsKey(accounts[i].id), d.recents);
-      }
-      activeAccountId = accounts.some(function (a) { return a.id === payload.activeAccountId; })
-        ? payload.activeAccountId
-        : accounts[0].id;
-      saveAccounts();
-      renderAccounts();
-      tick();
-      loadAccountData(activeAccountId, null);
+      applyProfilePayload(payload);
       portableMsg("Perfil importado: " + accounts.length + " cuenta(s).");
     } catch (e) {
       portableMsg("No se pudo importar: el archivo no es un perfil de Indax válido.", true);
     }
     importFileInput.value = "";
+  });
+
+  /* ---------------- mini-backend de sincronización (LAN) ----------------
+     Configuración aparte del perfil (no viaja en exportaciones).
+     Protocolo por revisiones: el servidor lleva un `rev` creciente; el
+     cliente recuerda el último rev y el hash de lo último sincronizado.
+     - Sin cambios locales y rev nueva en servidor -> bajar y aplicar.
+     - Con botón manual y cambios locales -> subir (409 si otro llegó
+       antes: gana el servidor y se avisa en la UI).
+     - Al abrir: solo bajar si procede (pull silencioso). */
+  var syncConfig = { url: "", key: "", lastRev: null, lastHash: "" };
+  var syncUrlInput = document.getElementById("sync-url");
+  var syncKeyInput = document.getElementById("sync-key");
+  var syncMsgEl = document.getElementById("sync-msg");
+
+  function saveSyncConfig() {
+    storeSet("indax.syncConfig", syncConfig);
+  }
+  function syncMsg(text, isError) {
+    syncMsgEl.textContent = text;
+    syncMsgEl.classList.toggle("error", !!isError);
+    syncMsgEl.hidden = false;
+  }
+  function hashPayload(payload) {
+    var copy = Object.assign({}, payload);
+    delete copy.exportedAt; // la fecha cambia en cada build: fuera del hash
+    var s = JSON.stringify(copy);
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) {
+      h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    }
+    return String(h);
+  }
+
+  function isFactoryProfile(payload) {
+    if (!payload || !Array.isArray(payload.accounts) || payload.accounts.length !== 1) {
+      return false;
+    }
+    var acc = payload.accounts[0];
+    if (acc.id !== "guest") return false;
+    var data = payload.dataByAccount && payload.dataByAccount.guest;
+    if (!data) return true;
+    var st = data.settings;
+    if (st && JSON.stringify(mergeSettings(st)) !== JSON.stringify(DEFAULT_SETTINGS)) {
+      return false;
+    }
+    if (Array.isArray(data.tiles) && data.tiles.length &&
+        JSON.stringify(data.tiles) !== JSON.stringify(DEFAULT_TILES)) {
+      return false;
+    }
+    return !(Array.isArray(data.recents) && data.recents.length);
+  }
+
+  async function syncNow(manual) {
+    var url = (syncConfig.url || "").trim().replace(/\/+$/, "");
+    var key = (syncConfig.key || "").trim();
+    if (!url || !key) {
+      syncMsg("Escribe la URL y la clave del servidor de sincronización.", true);
+      return;
+    }
+    try {
+      var res = await fetch(url + "/profile", { headers: { "x-indax-key": key } });
+      if (res.status === 401) throw new Error("Clave no válida");
+      if (!res.ok) throw new Error("Servidor: HTTP " + res.status);
+      var remote = await res.json();
+      var serverRev = remote.rev || 0;
+      var payload = await buildProfilePayload();
+      var localHash = hashPayload(payload);
+      var localUnchanged = !!syncConfig.lastHash && syncConfig.lastHash === localHash;
+
+      var factory = isFactoryProfile(payload);
+      if (remote.profile && serverRev !== syncConfig.lastRev &&
+          (localUnchanged || (syncConfig.lastRev == null && factory))) {
+        applyProfilePayload(remote.profile);
+        syncConfig.lastRev = serverRev;
+        syncConfig.lastHash = hashPayload(await buildProfilePayload());
+        saveSyncConfig();
+        syncMsg("Sincronizado: cambios del servidor aplicados (rev " + serverRev + ").");
+        return;
+      }
+      if (!manual) {
+        syncMsg("Sincronización al día.");
+        return;
+      }
+      // Primera sincronización con datos propios frente a un servidor con
+      // perfil: la pulsación manual manda (base = rev actual del servidor).
+      var effectiveBaseRev = syncConfig.lastRev == null && remote.profile && !factory
+        ? serverRev
+        : (syncConfig.lastRev == null ? 0 : syncConfig.lastRev);
+      var putRes = await fetch(url + "/profile", {
+        method: "PUT",
+        headers: {
+          "x-indax-key": key,
+          "content-type": "application/json",
+          "x-indax-base-rev": String(effectiveBaseRev)
+        },
+        body: JSON.stringify(payload)
+      });
+      if (putRes.status === 409) {
+        var cur = await putRes.json().catch(function () { return {}; });
+        if (cur.profile) {
+          applyProfilePayload(cur.profile);
+          syncConfig.lastRev = cur.rev || serverRev;
+          syncConfig.lastHash = hashPayload(await buildProfilePayload());
+          saveSyncConfig();
+          syncMsg("El servidor tenía cambios más nuevos: se han aplicado (rev " +
+            syncConfig.lastRev + ").");
+          return;
+        }
+        throw new Error("Conflicto de sincronización");
+      }
+      if (!putRes.ok) throw new Error("Servidor: HTTP " + putRes.status);
+      var putJson = await putRes.json();
+      syncConfig.lastRev = putJson.rev;
+      syncConfig.lastHash = localHash;
+      saveSyncConfig();
+      syncMsg("Sincronizado: cambios enviados al servidor (rev " + putJson.rev + ").");
+    } catch (e) {
+      syncMsg("Sincronización fallida: " + (e.message || "error de red"), true);
+    }
+  }
+
+  document.getElementById("sync-now").addEventListener("click", function () {
+    syncConfig.url = syncUrlInput.value.trim();
+    syncConfig.key = syncKeyInput.value.trim();
+    saveSyncConfig();
+    syncNow(true);
   });
 
   /* ---------------- sidebar ---------------- */
@@ -1022,6 +1157,15 @@
       renderAccounts();
       tick();
       loadAccountData(activeAccountId, null);
+      storeGet("indax.syncConfig", null, function (savedCfg) {
+        if (savedCfg && typeof savedCfg === "object") {
+          syncConfig = Object.assign(
+            { url: "", key: "", lastRev: null, lastHash: "" }, savedCfg);
+        }
+        syncUrlInput.value = syncConfig.url || "";
+        syncKeyInput.value = syncConfig.key || "";
+        if (syncConfig.url && syncConfig.key) syncNow(false);
+      });
     });
   });
 

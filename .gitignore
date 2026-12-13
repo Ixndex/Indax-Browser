@@ -19,6 +19,9 @@ app-electron/newtab-resources/
 app-electron/indax.css
 app-electron/build/
 
+# Mini-backend de sincronización: almacén y clave locales (datos privados)
+sync-server/data/
+
 # Tauri (app-tauri): target de cargo y assets sincronizados/generados
 app-tauri/src-tauri/target/
 app-tauri/src-tauri/gen/

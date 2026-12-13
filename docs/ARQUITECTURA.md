@@ -74,6 +74,7 @@ La migración prototipo → fork es incremental: el tema pasa de extensión a
 | `app-electron/` | Indax ligero (Electron): app instalable sin compilar Chromium — ver [ALTERNATIVAS](ALTERNATIVAS.md) |
 | `app-tauri/` | **Alternativa principal ligera**: Tauri (Rust + WebView del SO), release ~6,7 MB, multiplataforma |
 | `app-webkitgtk/` | Variante Linux-first: Python + WebKitGTK del sistema, sin binario que compilar |
+| `sync-server/` | Mini-backend local de sincronización (Node sin dependencias, LAN + clave) |
 | `config/` | `flags/*.flags`, `gn-args/`, `profile-defaults/` |
 | `patches/` | `apply_indax.py`: branding + paleta sobre Chromium |
 | `scripts/` | `check_env`, `fetch_chromium`, `build`, `package`, `generate_assets` |

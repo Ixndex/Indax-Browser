@@ -1,10 +1,14 @@
 """Tests de Indax: paleta/contraste, manifiestos, launcher, parches, args.gn."""
 import json
 import os
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,7 +104,8 @@ class TestNewTab(unittest.TestCase):
                        "indax.settings", "indax.accounts", "#34D399",
                        "loadAccountData", "switchToAccount",
                        "indax.settings.", "indax.tiles.",
-                       "indax-profile", "exportProfile", "bg-file"):
+                       "indax-profile", "exportProfile", "bg-file",
+                       "syncNow", "indax.syncConfig"):
             # las claves por-cuenta se construyen como "indax.settings." + id
             self.assertIn(needle, js)
 
@@ -199,6 +204,84 @@ class TestElectronApp(unittest.TestCase):
         preload = (self.BASE / "preload.js").read_text()
         self.assertIn("contextBridge.exposeInMainWorld", preload)
         self.assertNotIn("require(\"fs\")", preload)
+
+
+class TestSyncServer(unittest.TestCase):
+    """Mini-backend local: endpoints reales, auth y control de conflictos."""
+
+    @unittest.skipUnless(shutil.which("node"), "node no disponible")
+    def test_endpoints_auth_and_conflict(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        base = f"http://127.0.0.1:{port}"
+        profile = {
+            "app": "indax-profile", "version": 1,
+            "accounts": [{"id": "guest", "name": "Invitado", "email": "",
+                          "color": "#34D399"}],
+            "activeAccountId": "guest", "dataByAccount": {},
+        }
+
+        def req(method, path, headers=None, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            r = urllib.request.Request(base + path, data=data, method=method,
+                                         headers=headers or {})
+            try:
+                with urllib.request.urlopen(r, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read().decode())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, PORT=str(port),
+                       INDAX_SYNC_KEY="clave-de-prueba",
+                       INDAX_SYNC_DATA=str(Path(tmp) / "store.json"))
+            proc = subprocess.Popen(
+                ["node", str(ROOT / "sync-server/server.mjs")], env=env,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                deadline = None
+                import time
+                deadline = time.time() + 10
+                while time.time() < deadline:
+                    try:
+                        code, body = req("GET", "/health")
+                        break
+                    except Exception:
+                        time.sleep(0.2)
+                else:
+                    self.fail("el servidor de sync no respondió a /health")
+                self.assertEqual(code, 200)
+                self.assertTrue(body["ok"])
+
+                code, _ = req("GET", "/profile")
+                self.assertEqual(code, 401)  # sin clave
+
+                key_h = {"x-indax-key": "clave-de-prueba",
+                         "content-type": "application/json"}
+                code, body = req("GET", "/profile", key_h)
+                self.assertEqual((code, body["rev"], body["profile"]), (200, 0, None))
+
+                code, body = req("PUT", "/profile",
+                                 {**key_h, "x-indax-base-rev": "0"}, profile)
+                self.assertEqual((code, body["rev"]), (200, 1))
+
+                # Conflicto: base-rev desactualizada
+                code, _ = req("PUT", "/profile",
+                              {**key_h, "x-indax-base-rev": "0"}, profile)
+                self.assertEqual(code, 409)
+
+                # Perfil inválido
+                code, _ = req("PUT", "/profile",
+                              {**key_h, "x-indax-base-rev": "1"}, {"app": "otro"})
+                self.assertEqual(code, 400)
+
+                code, body = req("GET", "/profile", key_h)
+                self.assertEqual(code, 200)
+                self.assertEqual(body["profile"]["accounts"][0]["name"], "Invitado")
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
 
 
 class TestTauriApp(unittest.TestCase):

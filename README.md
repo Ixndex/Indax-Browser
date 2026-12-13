@@ -78,6 +78,11 @@ Variante Linux-first sin compilar: **Indax WebKitGTK** (Python + WebKitGTK
 del sistema): `./app-webkitgtk/run.sh` (requiere `python3-gi` y
 `gir1.2-webkit2-4.1`).
 
+**Sincronización local (mini-backend):** `node sync-server/server.mjs`
+guarda tu perfil en tu red local (sin nube); en la NTP, cuenta →
+«Mini-backend local» con la URL y clave que imprime el servidor.
+Detalle y seguridad en [sync-server/README.md](sync-server/README.md).
+
 ## Compilar Indax desde Chromium (fork completo)
 
 ```bash

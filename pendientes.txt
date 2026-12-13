@@ -29,8 +29,11 @@ Pendientes / mejoras futuras
       datos globales antiguos a la cuenta Invitado)
 [ x ] Perfil portátil: exportar/importar cuentas+ajustes+accesos a un
       .json (sidebar → Cuentas → Perfil portátil), verificado
-[ ] Sincronización automática entre dispositivos (requiere backend
-    de cuentas real; hoy todo es almacenamiento local del navegador)
+[ x ] Mini-backend local de sincronización (sync-server/: Node sin
+      dependencias, LAN + clave, revisiones con control de conflictos;
+      verificado A->B entre dos perfiles de navegador distintos)
+[ ] Sincronización en la nube / cuentas reales con login (por encima
+      del backend local; ver sync-server/README.md)
 [ x ] Tauri: atajos Ctrl+T/W/L también con el foco en las páginas web
       (script inyectado que traduce el atajo a una navegación interna
       interceptada por el backend; verificado con xdotool bajo Xvfb)

@@ -1,0 +1,12 @@
+{
+  "name": "indax-sync-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mini-backend local de sincronización de Indax (sin dependencias)",
+  "license": "MIT",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

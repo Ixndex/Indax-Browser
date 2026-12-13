@@ -131,6 +131,13 @@
         <input id="import-file" type="file" accept="application/json,.json" hidden>
       </div>
       <p id="portable-msg" class="portable-msg" hidden></p>
+
+      <div class="field-label">Mini-backend local (sincronización LAN)</div>
+      <p class="section-desc">Sincroniza este perfil con tu servidor Indax Sync de casa (carpeta <code>sync-server/</code>). Sin nube.</p>
+      <input id="sync-url" type="url" placeholder="http://192.168.1.10:8787" aria-label="URL del servidor de sincronización">
+      <input id="sync-key" type="password" placeholder="Clave de emparejamiento" autocomplete="off" aria-label="Clave de emparejamiento">
+      <button id="sync-now" type="button" class="primary-btn">Sincronizar ahora</button>
+      <p id="sync-msg" class="portable-msg" hidden></p>
     </section>
 
     <section id="personalize-section" class="sidebar-section">

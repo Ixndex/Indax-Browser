@@ -531,7 +531,7 @@ kbd {
 
 .account-form { display: flex; flex-direction: column; gap: 9px; }
 .sidebar input[type="text"], .sidebar input[type="email"], .sidebar input[type="url"],
-.sidebar input[type="file"] {
+.sidebar input[type="password"], .sidebar input[type="file"] {
   width: 100%;
   background: var(--indax-raised);
   border: 1px solid rgba(255, 255, 255, 0.10);
@@ -604,6 +604,8 @@ kbd {
 .portable-label { margin-top: 0; flex: 1; display: grid; place-items: center; cursor: pointer; }
 .portable-msg { margin: 9px 0 0; font-size: 12.5px; color: var(--indax-text-secondary); }
 .portable-msg.error { color: var(--indax-warning); }
+#sync-url, #sync-key { margin-top: 9px; }
+#sync-now { width: 100%; margin-top: 9px; }
 
 .city-row { display: flex; gap: 8px; }
 .city-row input { flex: 1; min-width: 0; }
