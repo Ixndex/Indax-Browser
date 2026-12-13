@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Indax",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "identifier": "dev.indax.browser",
   "build": {
     "frontendDist": "../frontend"
@@ -28,7 +28,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFGNTkwNjEzNjk1MTg4NUQKUldSZGlGRnBFd1paSCtqdHI3c0MrYzR2QXhhZU9VZDJuNThwcC9BZDNyNXAzaUlqbUNDdFJoUk4K",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVGNEI4RjBGODNCNkIwNzIKUldSeXNMYURENDlMNzFybXpza3dvdS9LKysyejQ5STQwU0VBZk1hTElOeW5TNHZUWFNubm5oRGcK",
       "endpoints": [
         "https://github.com/Ixndex/Indax-Browser/releases/latest/download/latest.json"
       ],

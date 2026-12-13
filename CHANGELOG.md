@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.4] — 2026-12-13
+
+### Seguridad
+
+- **Segunda rotación de la clave de firma**: la clave de la 0.2.3 se
+  expuso de nuevo (pegada en un chat en lugar de fijarse como secreto
+  desde fuera del codespace, donde el token no tiene permiso para
+  ello) y queda revocada al cambiar la pubkey embebida por una tercera.
+- **Las instalaciones ≤0.2.3 no pueden verificar las actualizaciones
+  firmadas con la clave nueva**: actualiza manualmente una vez a la
+  0.2.4; a partir de ahí la cadena continúa con normalidad.
+- La clave privada vive solo en local (gitignored). Su único destino
+  correcto es el secreto `TAURI_SIGNING_PRIVATE_KEY` de GitHub,
+  fijado desde la máquina del propietario — nunca por un chat.
+
+Sin cambios funcionales respecto a la 0.2.3.
+
 ## [0.2.3] — 2026-12-13
 
 ### Seguridad
